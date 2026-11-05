@@ -152,8 +152,9 @@ func TestReplaceingBetweenLayersOfInterfaces(t *testing.T) {
 // Just a silly interface to test interface implementation
 type Ber interface{ B() string }
 
-// A silly type implementing interface Aer
-type RealB struct{ Aer Aer }
+type RealB struct {
+	Aer Aer
+}
 
 func (b RealB) B() string { return "B says: " + b.Aer.A() }
 
@@ -476,6 +477,10 @@ type PointerToRealARoot struct {
 	A *RealA
 }
 
+type PointerToSinglePointerTypeWithInterfaceDep struct {
+	First *RealB
+}
+
 type PointerToMultipleIdenticalPointers struct {
 	First  *RealB
 	Second *RealB
@@ -500,6 +505,14 @@ func TestPointerValues(t *testing.T) {
 		assert.NotNil(t, root.First, "First was assigned")
 		assert.NotNil(t, root.Second, "Second was assigned")
 
+		assert.Same(t, root.First, root.Second, "Two pointers were assigned same value")
+	})
+
+	t.Run("Dependency is analyzed for auto-created pointers", func(t *testing.T) {
+		var root = PointerToMultipleIdenticalPointers{}
+		g := surgeon.BuildGraph(&root)
+		g = surgeon.Replace[Aer](g, RealA{})
+		root = *g.Instance()
 		assert.Same(t, root.First, root.Second, "Two pointers were assigned same value")
 	})
 

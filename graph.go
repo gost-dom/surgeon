@@ -214,7 +214,10 @@ func (g *Graph[T]) replace(
 			}
 			msg := fmt.Sprintf(
 				"surgeon: Dependency tree is in an inconsistent state %s has no dependency to %s.\n- Please submit an issue at %s\n- Type replace type stack: \n%s",
-				printType(objType), printType(type_), newIssueUrl, stackInfo.String(),
+				printType(objType),
+				printType(type_),
+				newIssueUrl,
+				stackInfo.String(),
 			)
 			panic(msg)
 		}
@@ -242,8 +245,21 @@ func (g *Graph[T]) replace(
 			fieldValue.Set(newValue)
 		} else {
 			var v reflect.Value
-			v, depsRemovedInIteration, depsAddedInIteration = g.replace(fieldValue, newValue, orgDeps, type_, false, replacedDeps, stack)
-			fieldValue.Set(v)
+			v, depsRemovedInIteration, depsAddedInIteration = g.replace(
+				fieldValue,
+				newValue,
+				orgDeps,
+				type_,
+				false,
+				replacedDeps,
+				stack,
+			)
+			if cached, ok := g.values[f.Type]; ok {
+				fieldValue.Set(cached.value)
+			} else {
+				fieldValue.Set(v)
+				g.values[f.Type] = graphValue{v, false}
+			}
 			for _, newDep := range replacedDeps {
 				deps.append(newDep, f)
 			}

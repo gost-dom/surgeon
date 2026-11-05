@@ -28,7 +28,10 @@ func (d graphDependency) append(k reflect.Type, v reflect.StructField) {
 	d.m[k] = append(d.m[k], v)
 }
 
-func (d graphDependency) get(k reflect.Type) []reflect.StructField {
+func (d *graphDependency) get(k reflect.Type) []reflect.StructField {
+	if d == nil {
+		return nil
+	}
 	res := d.m[k]
 	return res
 }
