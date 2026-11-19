@@ -40,43 +40,6 @@ var DiagnosticsMode bool
 //
 //	surgeon.BuildGraph(server, PackagePrefixScope("example.com/package"))
 func BuildGraph[T any](instance T, scopes ...Scope) *Graph[T] {
-	result := buildGraph(instance, scopes...)
-	if DiagnosticsMode {
-		expectedGraph := buildGraph(instance, scopes...)
-		res := result
-		if !reflect.DeepEqual(expectedGraph, res) {
-			fmt.Println(
-				"Objects identical: ",
-				reflect.DeepEqual(expectedGraph.instance, res.instance),
-			)
-			fmt.Println(
-				"Scopes identical: ",
-				reflect.DeepEqual(expectedGraph.scopes, res.scopes),
-			)
-			fmt.Println(
-				"Dependencies identical: ",
-				reflect.DeepEqual(expectedGraph.dependencies, res.dependencies),
-			)
-			fmt.Println(
-				"Interfaces identical: ",
-				reflect.DeepEqual(expectedGraph.interfaces, res.interfaces),
-			)
-			panic(fmt.Sprintf(`  --- Surgeon inconsistency detected ---
-
-## Expected graph:
-%s
-
-## Actual graph:
-%s
-	`, Debug(expectedGraph), Debug(res)))
-		}
-
-	}
-
-	return result
-}
-
-func buildGraph[T any](instance T, scopes ...Scope) *Graph[T] {
 	result := &Graph[T]{
 		instance:     instance,
 		scopes:       scopes,
@@ -87,7 +50,7 @@ func buildGraph[T any](instance T, scopes ...Scope) *Graph[T] {
 
 	v := reflect.ValueOf(result.instance)
 	result.buildTypeDependencies(v, initializePointerStrategy[T]{result}, v, nil)
-	result.values = make(map[reflect.Type]graphValue)
+
 	return result
 }
 
@@ -127,7 +90,7 @@ func (i initializePointerStrategy[T]) nilPointer(v reflect.Value,
 	type_ := v.Type()
 	if existing, ok := i.graph.values[type_]; ok {
 		v.Set(existing.value)
-		// i.graph.values[type_] = graphValue{v, false}
+		i.graph.values[type_] = graphValue{v, false}
 	} else {
 		v.Set(reflect.New(type_.Elem()))
 	}
@@ -285,7 +248,6 @@ func Replace[V any, T any](a *Graph[T], instance V) *Graph[T] {
 		panic("surgeon: Replaced type must be an interface")
 	}
 
-	a.values = make(map[reflect.Type]graphValue)
 	allDeps, depGraph := allDepsOfNewInstance(t, instance, a.scopes)
 
 	replacedInstance, removedTypes, _ := res.replace(
@@ -300,11 +262,7 @@ func Replace[V any, T any](a *Graph[T], instance V) *Graph[T] {
 
 	if DiagnosticsMode {
 		expectedGraph := BuildGraph(res.instance, a.scopes...)
-		expectedGraph.values = nil
-		cmp := res.clone()
-		cmp.values = nil
-
-		if !reflect.DeepEqual(expectedGraph, cmp) {
+		if !reflect.DeepEqual(expectedGraph, res) {
 			fmt.Println(
 				"Objects identical: ",
 				reflect.DeepEqual(expectedGraph.instance, res.instance),
