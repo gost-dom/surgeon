@@ -71,7 +71,6 @@ func (g *Graph[T]) removeInterface(intfType reflect.Type) {
 func (g *Graph[T]) buildTypeDependencies(
 	v reflect.Value,
 	s builderStrategy,
-	initValue reflect.Value,
 	visitedTypes []reflect.Type,
 ) types {
 	type_ := v.Type()
@@ -90,32 +89,16 @@ func (g *Graph[T]) buildTypeDependencies(
 			return s.nilPointer(v, visitedTypes)
 		}
 		e := v.Elem()
-		newInitValue := e
-		if v != initValue {
-			newInitValue = initValue
-		}
-		tmp := g.buildTypeDependencies(e, s, newInitValue, visitedTypes)
+		tmp := g.buildTypeDependencies(e, s, visitedTypes)
 		tmp.append(type_)
 		return tmp
 	case reflect.Struct:
 		var dependencies types
 		typeDependencies := newGraphDependency()
 		for f, fieldValue := range g.inScopeFields(v) {
-			initValue := fieldValue
-
-			// If the current field is anonymous and implement the `Initer`
-			// interface; it should not be called; as _this type_ also
-			// implements `Initer`, and it's _that_ implementation that should
-			// be called. This could potentially lead to an invalid
-			// initialization due to either calling a function that shouldn't be
-			// called, or calling Init twice.
-			if f.Anonymous {
-				initValue = v
-			}
 			fieldDependencies := g.buildTypeDependencies(
 				fieldValue,
 				s,
-				initValue,
 				visitedTypes,
 			)
 			dependencies.append(fieldDependencies...)

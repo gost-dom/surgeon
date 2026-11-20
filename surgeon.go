@@ -49,7 +49,7 @@ func BuildGraph[T any](instance T, scopes ...Scope) *Graph[T] {
 	}
 
 	v := reflect.ValueOf(result.instance)
-	result.buildTypeDependencies(v, initializePointerStrategy[T]{result}, v, nil)
+	result.buildTypeDependencies(v, initializePointerStrategy[T]{result}, nil)
 
 	return result
 }
@@ -96,8 +96,7 @@ func (i initializePointerStrategy[T]) nilPointer(v reflect.Value,
 	}
 
 	e := v.Elem()
-	newInitValue := e
-	tmp := i.graph.buildTypeDependencies(e, i, newInitValue, visitedTypes)
+	tmp := i.graph.buildTypeDependencies(e, i, visitedTypes)
 	tmp.append(type_)
 
 	if init, ok := v.Interface().(Initer); ok && !i.graph.values[type_].initialized {
