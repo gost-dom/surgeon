@@ -123,7 +123,7 @@ func TestPanicWhenDependencyDoesntExist(t *testing.T) {
 	tree := NewSimpleRoot()
 	assert.PanicsWithValue(
 		t,
-		"surgeon: replacing type Aer: no dependency in the graph",
+		"surgeon: replacing type Aer (github.com/gost-dom/surgeon_test): no dependency in the graph",
 		func() {
 			a := surgeon.BuildGraph(tree)
 			surgeon.Replace[Aer](a, FakeA{})
@@ -141,7 +141,7 @@ func TestReplaceingBetweenLayersOfInterfaces(t *testing.T) {
 	tree := NewSimpleRoot()
 	assert.PanicsWithValue(
 		t,
-		"surgeon: replacing type Aer: no dependency in the graph",
+		"surgeon: replacing type Aer (github.com/gost-dom/surgeon_test): no dependency in the graph",
 		func() {
 			a := surgeon.BuildGraph(tree)
 			surgeon.Replace[Aer](a, FakeA{})
@@ -180,9 +180,11 @@ func TestReplaceFirstLayersOfAbstractions(t *testing.T) {
 	assert.Equal(t, "Fake B", instance.Ber.B())
 
 	// There should no longer be an Aer in the graph
-	assert.PanicsWithValue(t,
-		"surgeon: replacing type Aer: no dependency in the graph",
-		func() { surgeon.Replace[Aer](graph, RealA{}) })
+	assert.PanicsWithValue(
+		t,
+		"surgeon: replacing type Aer (github.com/gost-dom/surgeon_test): no dependency in the graph",
+		func() { surgeon.Replace[Aer](graph, RealA{}) },
+	)
 }
 
 type RootWithMultipleDepsToAer struct {

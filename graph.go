@@ -187,13 +187,13 @@ func (g *Graph[T]) replace(
 		if isRoot {
 			msg := fmt.Sprintf(
 				"surgeon: replacing type %s: no dependency in the graph",
-				type_.Name(),
+				printType(type_),
 			)
 			panic(msg)
 		} else {
 			var stackInfo strings.Builder
 			for _, stack := range stack {
-				stackInfo.WriteString(fmt.Sprintf("  - Type: %s\n", printType(stack.Type)))
+				fmt.Fprintf(&stackInfo, "  - Type: %s\n", printType(stack.Type))
 			}
 			msg := fmt.Sprintf(
 				"surgeon: Dependency tree is in an inconsistent state %s has no dependency to %s.\n- Please submit an issue at %s\n- Type replace type stack: \n%s",
