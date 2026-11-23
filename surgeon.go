@@ -74,7 +74,7 @@ func BuildGraph[T any](instance T, scopes ...Scope) *Graph[T] {
 // does seem to make sense, to the idea of a strategy is kept in code, even if
 // not visible to client code.
 type builderStrategy interface {
-	nilPointer(v reflect.Value, visitedTypes []reflect.Type) types
+	nilPointer(v reflect.Value, visitedTypes []reflect.Type) (types, subGraph)
 }
 
 type defaultBuilderStrategy struct{}
@@ -90,7 +90,7 @@ type initializePointerStrategy[T any] struct {
 
 func (i initializePointerStrategy[T]) nilPointer(v reflect.Value,
 	visitedTypes []reflect.Type,
-) types {
+) (types, subGraph) {
 	type_ := v.Type()
 	if existing, ok := i.graph.values[type_]; ok {
 		v.Set(existing.value)
@@ -100,14 +100,14 @@ func (i initializePointerStrategy[T]) nilPointer(v reflect.Value,
 	}
 
 	e := v.Elem()
-	tmp, _ := i.graph.buildTypeDependencies(e, i, visitedTypes)
+	tmp, subGraph := i.graph.buildTypeDependencies(e, i, visitedTypes)
 	tmp.append(type_)
 
 	if init, ok := v.Interface().(Initer); ok && !i.graph.values[type_].initialized {
 		init.Init()
 	}
 	i.graph.values[type_] = graphValue{v, true}
-	return tmp
+	return tmp, subGraph
 }
 
 type types []reflect.Type

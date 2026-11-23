@@ -47,25 +47,24 @@ type ctor struct {
 	visitedTypes []reflect.Type
 }
 
-func (c ctor) newInterfaceGraph(t reflect.Type, v reflect.Value) (types, subGraph) {
+func (c ctor) newInterfaceGraph(t reflect.Type, v reflect.Value) subGraph {
 	res := interfaceGraph{t: t}
 	if !v.IsZero() {
 		e := v.Elem()
 		_, res.sub = c.g.buildTypeDependencies(e, c.s, c.visitedTypes)
 	}
-	return res.types(), res
+	return res
 }
 
-func (c ctor) newPointerGraph(t reflect.Type, v reflect.Value) (types, subGraph) {
+func (c ctor) newPointerGraph(t reflect.Type, v reflect.Value) subGraph {
 	res := pointerGraph{t: t}
 	if !v.IsZero() {
 		e := v.Elem()
 		_, res.sub = c.g.buildTypeDependencies(e, c.s, c.visitedTypes)
 	} else {
-		types := c.s.nilPointer(v, c.visitedTypes)
-		return types, res
+		_, res.sub = c.s.nilPointer(v, c.visitedTypes)
 	}
-	return res.types(), res
+	return res
 }
 
 type structGraph struct {
@@ -74,7 +73,7 @@ type structGraph struct {
 
 func (g structGraph) types() types { return g.deps }
 
-func (c ctor) newStructGraph(t reflect.Type, v reflect.Value) (types, subGraph) {
+func (c ctor) newStructGraph(t reflect.Type, v reflect.Value) subGraph {
 	var res structGraph
 	typeDependencies := newGraphDependency()
 	for f, fieldValue := range c.g.inScopeFields(v) {
@@ -90,5 +89,5 @@ func (c ctor) newStructGraph(t reflect.Type, v reflect.Value) (types, subGraph) 
 	}
 	c.g.dependencies.set(t, typeDependencies)
 	res.deps.append(t)
-	return res.types(), res
+	return res
 }

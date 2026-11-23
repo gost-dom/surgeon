@@ -84,16 +84,17 @@ func (g *graph) buildTypeDependencies(
 	visitedTypes = append(visitedTypes, type_)
 	ctor := ctor{g: g, s: s, visitedTypes: visitedTypes}
 
+	var subGraph subGraph = emptyGraph{}
 	switch type_.Kind() {
 	case reflect.Interface:
 		g.registerInterface(type_)
-		return ctor.newInterfaceGraph(type_, v)
+		subGraph = ctor.newInterfaceGraph(type_, v)
 	case reflect.Pointer:
-		return ctor.newPointerGraph(type_, v)
+		subGraph = ctor.newPointerGraph(type_, v)
 	case reflect.Struct:
-		return ctor.newStructGraph(type_, v)
+		subGraph = ctor.newStructGraph(type_, v)
 	}
-	return nil, emptyGraph{}
+	return subGraph.types(), subGraph
 }
 
 func (g *Graph[T]) Instance() T {
