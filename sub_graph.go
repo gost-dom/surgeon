@@ -13,7 +13,6 @@ var _ subGraph = emptyGraph{}
 
 type subGraph interface {
 	types() types
-	deps() graphDependencies
 	replace(t reflect.Type, g subGraph, embed bool) (subGraph, bool)
 	value() reflect.Value
 	interfaces() typeset
@@ -24,11 +23,10 @@ type emptyGraph struct {
 	t reflect.Type
 }
 
-func (g emptyGraph) types() types            { return types{g.t} }
-func (g emptyGraph) deps() graphDependencies { return graphDependencies{} }
-func (g emptyGraph) interfaces() typeset     { return nil }
-func (g emptyGraph) String() string          { return "empty" }
-func (g emptyGraph) value() reflect.Value    { return g.v }
+func (g emptyGraph) types() types         { return types{g.t} }
+func (g emptyGraph) interfaces() typeset  { return nil }
+func (g emptyGraph) String() string       { return "empty" }
+func (g emptyGraph) value() reflect.Value { return g.v }
 
 func (g emptyGraph) replace(
 	_ reflect.Type,
@@ -84,13 +82,6 @@ func (g interfaceGraph) types() types {
 	return append(g.sub.types(), g.t)
 }
 
-func (g interfaceGraph) deps() graphDependencies {
-	if g.sub == nil {
-		return graphDependencies{}
-	}
-	return g.sub.deps()
-}
-
 type pointerGraph struct {
 	t   reflect.Type
 	v   reflect.Value
@@ -110,13 +101,6 @@ func (g pointerGraph) types() types {
 		return types{g.t}
 	}
 	return append(g.sub.types(), g.t)
-}
-
-func (g pointerGraph) deps() graphDependencies {
-	if g.sub == nil {
-		return graphDependencies{}
-	}
-	return g.sub.deps()
 }
 
 func (g pointerGraph) replace(t reflect.Type, sg subGraph, embed bool) (subGraph, bool) {
@@ -208,19 +192,6 @@ func (g structGraph) types() types {
 	return res
 }
 
-func (g structGraph) deps() graphDependencies {
-	deps := newGraphDependencies()
-	typeDeps := newGraphDependency()
-	for _, f := range g.fields {
-		deps.merge(f.subGraph.deps())
-		for _, t := range f.subGraph.types() {
-			typeDeps.append(t, f.field)
-		}
-	}
-	deps.set(g.t, typeDeps)
-	return deps
-}
-
 func (g structGraph) replace(t reflect.Type, v subGraph, embed bool) (subGraph, bool) {
 	var modified bool
 	res := g
@@ -246,17 +217,12 @@ func (g structGraph) replace(t reflect.Type, v subGraph, embed bool) (subGraph, 
 
 func (c ctor) newStructGraph(t reflect.Type, v reflect.Value) subGraph {
 	res := structGraph{t: t, v: v}
-	typeDependencies := newGraphDependency()
 	for f, fieldValue := range c.g.inScopeFields(v) {
 		subGraph := c.g.buildTypeDependencies(
 			fieldValue.Type(), fieldValue,
 			c.visitedTypes,
 		)
 		res.fields = append(res.fields, structFieldGraph{t, f, subGraph})
-		for _, depType := range subGraph.types() {
-			typeDependencies.append(depType, f)
-		}
 	}
-	// c.g.dependencies.set(t, typeDependencies)
 	return res
 }

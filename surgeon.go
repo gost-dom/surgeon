@@ -120,18 +120,6 @@ type debugInfo struct {
 	Type reflect.Type
 }
 
-func getFieldDeps(graph graphDependencies, t reflect.Type, f reflect.StructField) types {
-	var res types
-	for tt, ff := range graph.get(t).All() {
-		for _, field := range ff {
-			if f.Name == field.Name {
-				res.append(tt)
-			}
-		}
-	}
-	return res
-}
-
 // Initer is the interface for an Init() function. A type in the dependency
 // graph that implement interface Initer will have its Init function called when
 // cloned.
