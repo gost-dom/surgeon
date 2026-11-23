@@ -26,6 +26,19 @@ func (s PackagePrefixScope) InScope(t reflect.Type) bool {
 // debug output.
 var DiagnosticsMode bool
 
+func buildGraph(instance any, t reflect.Type, scopes ...Scope) graph {
+	graph := graph{
+		t,
+		newGraphDependencies(),
+		make(map[reflect.Type]struct{}),
+		scopes,
+		nil,
+		make(map[reflect.Type]graphValue),
+	}
+	graph.buildTypeDependencies(reflect.ValueOf(instance), nil)
+	return graph
+}
+
 // Analyses a configured object. The resulting [Graph] can be used to
 // replace dependencies.
 //
@@ -41,19 +54,9 @@ var DiagnosticsMode bool
 //	surgeon.BuildGraph(server, PackagePrefixScope("example.com/package"))
 func BuildGraph[T any](instance T, scopes ...Scope) *Graph[T] {
 	result := &Graph[T]{
-		graph: graph{
-			reflect.TypeFor[T](),
-			newGraphDependencies(),
-			make(map[reflect.Type]struct{}),
-			scopes,
-			nil,
-			make(map[reflect.Type]graphValue),
-		},
+		graph:    buildGraph(instance, reflect.TypeFor[T](), scopes...),
 		instance: instance,
 	}
-
-	v := reflect.ValueOf(result.instance)
-	result.buildTypeDependencies(v, nil)
 
 	return result
 }
