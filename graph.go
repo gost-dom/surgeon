@@ -67,7 +67,7 @@ func (g *graph) buildTypeDependencies(
 	visitedTypes []reflect.Type,
 ) subGraph {
 	// type_ := v.Type()
-	g.assertNoCyclicDeps(t, visitedTypes)
+	assertNoCyclicDeps(t, visitedTypes)
 	visitedTypes = append(visitedTypes, t)
 	ctor := ctor{g: g, visitedTypes: visitedTypes}
 
@@ -237,7 +237,7 @@ func (g *graph) inScopeFields(v reflect.Value) iter.Seq2[reflect.StructField, re
 	}
 }
 
-func (g *graph) assertNoCyclicDeps(t reflect.Type, visited types) {
+func assertNoCyclicDeps(t reflect.Type, visited types) {
 	if slices.Contains(visited, t) {
 		names := make([]string, len(visited)+1)
 		for i, t := range visited {
