@@ -76,13 +76,12 @@ func (g *graph) removeInterface(intfType reflect.Type) {
 // dependency. A likely example would be a database connection pool.
 func (g *graph) buildTypeDependencies(
 	v reflect.Value,
-	s builderStrategy,
 	visitedTypes []reflect.Type,
 ) subGraph {
 	type_ := v.Type()
 	g.assertNoCyclicDeps(type_, visitedTypes)
 	visitedTypes = append(visitedTypes, type_)
-	ctor := ctor{g: g, s: s, visitedTypes: visitedTypes}
+	ctor := ctor{g: g, visitedTypes: visitedTypes}
 
 	switch type_.Kind() {
 	case reflect.Interface:

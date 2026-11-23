@@ -53,7 +53,7 @@ func BuildGraph[T any](instance T, scopes ...Scope) *Graph[T] {
 	}
 
 	v := reflect.ValueOf(result.instance)
-	result.buildTypeDependencies(v, initializePointerStrategy[T]{result}, nil)
+	result.buildTypeDependencies(v, nil)
 
 	return result
 }

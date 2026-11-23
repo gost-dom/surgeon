@@ -32,7 +32,6 @@ func (g pointerGraph) types() types {
 
 type ctor struct {
 	g            *graph
-	s            builderStrategy
 	visitedTypes []reflect.Type
 }
 
@@ -40,7 +39,7 @@ func (c ctor) newInterfaceGraph(t reflect.Type, v reflect.Value) subGraph {
 	res := pointerGraph{t: t}
 	if !v.IsZero() {
 		e := v.Elem()
-		res.sub = c.g.buildTypeDependencies(e, c.s, c.visitedTypes)
+		res.sub = c.g.buildTypeDependencies(e, c.visitedTypes)
 	}
 	return res
 }
@@ -57,7 +56,7 @@ func (c ctor) newPointerGraph(t reflect.Type, v reflect.Value) subGraph {
 		}
 	}
 	e := v.Elem()
-	res.sub = c.g.buildTypeDependencies(e, c.s, c.visitedTypes)
+	res.sub = c.g.buildTypeDependencies(e, c.visitedTypes)
 	if isZero {
 		if init, ok := v.Interface().(Initer); ok && !c.g.values[t].initialized {
 			init.Init()
@@ -89,11 +88,7 @@ func (c ctor) newStructGraph(t reflect.Type, v reflect.Value) subGraph {
 	res := structGraph{t: t}
 	typeDependencies := newGraphDependency()
 	for f, fieldValue := range c.g.inScopeFields(v) {
-		subGraph := c.g.buildTypeDependencies(
-			fieldValue,
-			c.s,
-			c.visitedTypes,
-		)
+		subGraph := c.g.buildTypeDependencies(fieldValue, c.visitedTypes)
 		res.fields = append(res.fields, structFieldGraph{f, subGraph})
 		for _, depType := range subGraph.types() {
 			typeDependencies.append(depType, f)
