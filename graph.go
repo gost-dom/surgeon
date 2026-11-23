@@ -91,23 +91,7 @@ func (g *graph) buildTypeDependencies(
 	case reflect.Pointer:
 		return ctor.newPointerGraph(type_, v)
 	case reflect.Struct:
-		var dependencies types
-		typeDependencies := newGraphDependency()
-		for f, fieldValue := range g.inScopeFields(v) {
-			fieldDependencies, _ := g.buildTypeDependencies(
-				fieldValue,
-				s,
-				visitedTypes,
-			)
-			dependencies.append(fieldDependencies...)
-			for _, depType := range fieldDependencies {
-				typeDependencies.append(depType, f)
-			}
-		}
-		g.dependencies.set(type_, typeDependencies)
-		dependencies.append(type_)
-		_, g := ctor.newStructGraph(type_, v)
-		return dependencies, g
+		return ctor.newStructGraph(type_, v)
 	}
 	return nil, emptyGraph{}
 }
