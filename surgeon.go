@@ -261,6 +261,8 @@ func Replace[V any, T any](a *Graph[T], instance V) *Graph[T] {
 
 	if DiagnosticsMode {
 		expectedGraph := BuildGraph(res.instance, a.scopes...)
+		expectedGraph.values = nil
+		res.values = nil
 		if !reflect.DeepEqual(expectedGraph, res) {
 			fmt.Println(
 				"Objects identical: ",

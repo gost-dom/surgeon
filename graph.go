@@ -238,7 +238,7 @@ func (g *Graph[T]) replace(
 				stack,
 			)
 			fieldValue.Set(v)
-			for _, newDep := range replacedDeps {
+			for _, newDep := range depsAddedInIteration {
 				deps.append(newDep, f)
 			}
 			for _, d := range depsRemovedInIteration {
