@@ -58,11 +58,22 @@ func (c ctor) newInterfaceGraph(t reflect.Type, v reflect.Value) subGraph {
 
 func (c ctor) newPointerGraph(t reflect.Type, v reflect.Value) subGraph {
 	res := pointerGraph{t: t}
-	if !v.IsZero() {
-		e := v.Elem()
-		_, res.sub = c.g.buildTypeDependencies(e, c.s, c.visitedTypes)
-	} else {
-		_, res.sub = c.s.nilPointer(v, c.visitedTypes)
+	isZero := v.IsZero()
+	if isZero {
+		if existing, ok := c.g.values[t]; ok {
+			v.Set(existing.value)
+			c.g.values[t] = graphValue{v, false}
+		} else {
+			v.Set(reflect.New(t.Elem()))
+		}
+	}
+	e := v.Elem()
+	_, res.sub = c.g.buildTypeDependencies(e, c.s, c.visitedTypes)
+	if isZero {
+		if init, ok := v.Interface().(Initer); ok && !c.g.values[t].initialized {
+			init.Init()
+		}
+		c.g.values[t] = graphValue{v, true}
 	}
 	return res
 }
