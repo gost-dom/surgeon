@@ -17,9 +17,6 @@ type graphValue struct {
 
 type graph struct {
 	t reflect.Type
-	// interfaces contains a list of known interface types in the dependency
-	// graph.
-	interfaces map[reflect.Type]struct{}
 	// scopes define which types should be analysed in the graph. Generally you
 	// want to add your root scope.
 	scopes   []Scope
@@ -32,6 +29,19 @@ type graph struct {
 type Graph[T any] struct {
 	graph
 	instance T
+}
+
+type typeset map[reflect.Type]struct{}
+
+func (set typeset) add(t reflect.Type) {
+	if set == nil {
+		set = make(typeset)
+	}
+	set[t] = struct{}{}
+}
+
+func (g *graph) interfaces() typeset {
+	return g.subGraph.interfaces()
 }
 
 func (g *graph) inScope(t reflect.Type) bool {
@@ -48,14 +58,6 @@ func (g *graph) inScope(t reflect.Type) bool {
 		}
 	}
 	return false
-}
-
-func (g *graph) registerInterface(intfType reflect.Type) {
-	g.interfaces[intfType] = struct{}{}
-}
-
-func (g *graph) removeInterface(intfType reflect.Type) {
-	delete(g.interfaces, intfType)
 }
 
 // Builds the dependency graph, and potentially initializes objects.
@@ -77,7 +79,6 @@ func (g *graph) buildTypeDependencies(
 
 	switch type_.Kind() {
 	case reflect.Interface:
-		g.registerInterface(type_)
 		return ctor.newInterfaceGraph(type_, v)
 	case reflect.Pointer:
 		return ctor.newPointerGraph(type_, v)
@@ -113,7 +114,6 @@ func (g *Graph[T]) clone() *Graph[T] {
 	return &Graph[T]{
 		graph{
 			reflect.TypeFor[T](),
-			maps.Clone(g.interfaces),
 			g.scopes,
 			g.subGraph,
 			maps.Clone(g.values),
@@ -130,7 +130,7 @@ func (g *Graph[T]) clone() *Graph[T] {
 func (g *Graph[T]) Inject(instance any) {
 	t := reflect.TypeOf(instance)
 	var interfaces []reflect.Type
-	for i := range g.interfaces {
+	for i := range g.interfaces() {
 		if t.AssignableTo(i) {
 			interfaces = append(interfaces, i)
 		}

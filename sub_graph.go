@@ -1,6 +1,7 @@
 package surgeon
 
 import (
+	"maps"
 	"reflect"
 	"slices"
 )
@@ -15,12 +16,14 @@ type subGraph interface {
 	deps() graphDependencies
 	replace(t reflect.Type, g subGraph, embed bool) (subGraph, bool)
 	value() reflect.Value
+	interfaces() typeset
 }
 
 type emptyGraph struct{}
 
 func (g emptyGraph) types() types            { return nil }
 func (g emptyGraph) deps() graphDependencies { return graphDependencies{} }
+func (g emptyGraph) interfaces() typeset     { return nil }
 
 func (g emptyGraph) replace(
 	_ reflect.Type,
@@ -37,11 +40,22 @@ type interfaceGraph struct {
 	v   reflect.Value
 	sub subGraph
 }
+
+func (g interfaceGraph) interfaces() typeset {
+	res := typeset{g.t: struct{}{}}
+	if g.sub != nil {
+		maps.Copy(res, g.sub.interfaces())
+	}
+	return res
+}
+
 type pointerGraph struct {
 	t   reflect.Type
 	v   reflect.Value
 	sub subGraph
 }
+
+func (g pointerGraph) interfaces() typeset { return g.sub.interfaces() }
 
 func (g interfaceGraph) String() string { return "interfaceGraph " + printType(g.t) }
 
@@ -151,10 +165,22 @@ type structGraph struct {
 	fields []structFieldGraph
 }
 
+func (g structGraph) interfaces() typeset {
+	res := make(typeset)
+	for _, f := range g.fields {
+		maps.Copy(res, f.interfaces())
+	}
+	return res
+}
+
 type structFieldGraph struct {
 	t        reflect.Type
 	field    reflect.StructField
 	subGraph subGraph
+}
+
+func (g structFieldGraph) interfaces() typeset {
+	return g.subGraph.interfaces()
 }
 
 func (g structFieldGraph) replace(

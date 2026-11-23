@@ -28,7 +28,6 @@ var DiagnosticsMode bool
 func buildGraph(instance any, t reflect.Type, scopes ...Scope) graph {
 	graph := graph{
 		t,
-		make(map[reflect.Type]struct{}),
 		scopes,
 		nil,
 		make(map[reflect.Type]graphValue),
@@ -160,7 +159,7 @@ func Debug[T any](a *Graph[T]) string {
 	var b strings.Builder
 	b.WriteString("Registered types:\n")
 	b.WriteString("Registered interfaces:\n")
-	for t := range a.interfaces {
+	for t := range a.interfaces() {
 		fmt.Fprintf(&b, "- %s\n", printType(t))
 	}
 	return b.String()
