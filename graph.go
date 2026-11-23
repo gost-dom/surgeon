@@ -33,13 +33,6 @@ type Graph[T any] struct {
 
 type typeset map[reflect.Type]struct{}
 
-func (set typeset) add(t reflect.Type) {
-	if set == nil {
-		set = make(typeset)
-	}
-	set[t] = struct{}{}
-}
-
 func (g *graph) interfaces() typeset {
 	return g.subGraph.interfaces()
 }
@@ -69,21 +62,25 @@ func (g *graph) inScope(t reflect.Type) bool {
 // same type can have multiple entries, if a value has multiple paths to that
 // dependency. A likely example would be a database connection pool.
 func (g *graph) buildTypeDependencies(
+	t reflect.Type,
 	v reflect.Value,
 	visitedTypes []reflect.Type,
 ) subGraph {
-	type_ := v.Type()
-	g.assertNoCyclicDeps(type_, visitedTypes)
-	visitedTypes = append(visitedTypes, type_)
+	// type_ := v.Type()
+	g.assertNoCyclicDeps(t, visitedTypes)
+	visitedTypes = append(visitedTypes, t)
 	ctor := ctor{g: g, visitedTypes: visitedTypes}
 
-	switch type_.Kind() {
+	switch t.Kind() {
 	case reflect.Interface:
-		return ctor.newInterfaceGraph(type_, v)
+		if t != v.Type() {
+			v = v.Convert(t)
+		}
+		return ctor.newInterfaceGraph(t, v)
 	case reflect.Pointer:
-		return ctor.newPointerGraph(type_, v)
+		return ctor.newPointerGraph(t, v)
 	case reflect.Struct:
-		return ctor.newStructGraph(type_, v)
+		return ctor.newStructGraph(t, v)
 	default:
 		return emptyGraph{}
 	}

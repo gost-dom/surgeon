@@ -19,11 +19,16 @@ type subGraph interface {
 	interfaces() typeset
 }
 
-type emptyGraph struct{}
+type emptyGraph struct {
+	v reflect.Value
+	t reflect.Type
+}
 
-func (g emptyGraph) types() types            { return nil }
+func (g emptyGraph) types() types            { return types{g.t} }
 func (g emptyGraph) deps() graphDependencies { return graphDependencies{} }
 func (g emptyGraph) interfaces() typeset     { return nil }
+func (g emptyGraph) String() string          { return "empty" }
+func (g emptyGraph) value() reflect.Value    { return g.v }
 
 func (g emptyGraph) replace(
 	_ reflect.Type,
@@ -33,12 +38,19 @@ func (g emptyGraph) replace(
 	return sg, false
 }
 
-func (g emptyGraph) value() reflect.Value { return reflect.ValueOf(nil) }
-
 type interfaceGraph struct {
 	t   reflect.Type
 	v   reflect.Value
 	sub subGraph
+}
+
+func (c ctor) newInterfaceGraph(t reflect.Type, v reflect.Value) subGraph {
+	res := interfaceGraph{t: t, v: v}
+	if !v.IsZero() {
+		e := v.Elem()
+		res.sub = c.g.buildTypeDependencies(e.Type(), e, c.visitedTypes)
+	}
+	return res
 }
 
 func (g interfaceGraph) interfaces() typeset {
@@ -49,18 +61,20 @@ func (g interfaceGraph) interfaces() typeset {
 	return res
 }
 
-type pointerGraph struct {
-	t   reflect.Type
-	v   reflect.Value
-	sub subGraph
-}
+func (g interfaceGraph) String() string       { return "interfaceGraph " + printType(g.t) }
+func (g interfaceGraph) value() reflect.Value { return g.v }
 
-func (g pointerGraph) interfaces() typeset { return g.sub.interfaces() }
+func (g interfaceGraph) replace(t reflect.Type, v subGraph, _ bool) (subGraph, bool) {
+	var modified bool
+	if g.t == t {
+		g.sub = v
+		g.v = v.value()
+		return g, false
+	}
 
-func (g interfaceGraph) String() string { return "interfaceGraph " + printType(g.t) }
-
-func (g interfaceGraph) value() reflect.Value {
-	return g.v
+	g.sub, modified = g.sub.replace(t, v, false)
+	g.v = g.sub.value().Convert(g.t)
+	return g, modified
 }
 
 func (g interfaceGraph) types() types {
@@ -77,18 +91,13 @@ func (g interfaceGraph) deps() graphDependencies {
 	return g.sub.deps()
 }
 
-func (g interfaceGraph) replace(t reflect.Type, v subGraph, _ bool) (subGraph, bool) {
-	var modified bool
-	if g.t == t {
-		g.sub = v
-		g.v = g.sub.value()
-		return g, false
-	}
-
-	g.sub, modified = g.sub.replace(t, v, false)
-	g.v = g.sub.value()
-	return g, modified
+type pointerGraph struct {
+	t   reflect.Type
+	v   reflect.Value
+	sub subGraph
 }
+
+func (g pointerGraph) interfaces() typeset { return g.sub.interfaces() }
 
 func (g pointerGraph) String() string { return "pointerGraph " + printType(g.t) }
 
@@ -110,14 +119,14 @@ func (g pointerGraph) deps() graphDependencies {
 	return g.sub.deps()
 }
 
-func (g pointerGraph) replace(t reflect.Type, v subGraph, embed bool) (subGraph, bool) {
+func (g pointerGraph) replace(t reflect.Type, sg subGraph, embed bool) (subGraph, bool) {
 	if g.t == t {
-		g.v = v.value()
-		g.sub = v
+		g.v = sg.value()
+		g.sub = sg
 		return g, false
 	}
 	var modified bool
-	g.sub, modified = g.sub.replace(t, v, embed)
+	g.sub, modified = g.sub.replace(t, sg, embed)
 	g.v = reflect.New(g.t.Elem())
 	reflect.Indirect(g.v).Set(g.sub.value())
 	return g, modified
@@ -126,15 +135,6 @@ func (g pointerGraph) replace(t reflect.Type, v subGraph, embed bool) (subGraph,
 type ctor struct {
 	g            *graph
 	visitedTypes []reflect.Type
-}
-
-func (c ctor) newInterfaceGraph(t reflect.Type, v reflect.Value) subGraph {
-	res := interfaceGraph{t: t, v: v}
-	if !v.IsZero() {
-		e := v.Elem()
-		res.sub = c.g.buildTypeDependencies(e, c.visitedTypes)
-	}
-	return res
 }
 
 func (c ctor) newPointerGraph(t reflect.Type, v reflect.Value) subGraph {
@@ -149,7 +149,7 @@ func (c ctor) newPointerGraph(t reflect.Type, v reflect.Value) subGraph {
 		}
 	}
 	e := v.Elem()
-	res.sub = c.g.buildTypeDependencies(e, c.visitedTypes)
+	res.sub = c.g.buildTypeDependencies(e.Type(), e, c.visitedTypes)
 	if isZero {
 		if init, ok := v.Interface().(Initer); ok && !c.g.values[t].initialized {
 			init.Init()
@@ -249,7 +249,7 @@ func (c ctor) newStructGraph(t reflect.Type, v reflect.Value) subGraph {
 	typeDependencies := newGraphDependency()
 	for f, fieldValue := range c.g.inScopeFields(v) {
 		subGraph := c.g.buildTypeDependencies(
-			fieldValue,
+			fieldValue.Type(), fieldValue,
 			c.visitedTypes,
 		)
 		res.fields = append(res.fields, structFieldGraph{t, f, subGraph})

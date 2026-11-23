@@ -32,7 +32,7 @@ func buildGraph(instance any, t reflect.Type, scopes ...Scope) graph {
 		nil,
 		make(map[reflect.Type]graphValue),
 	}
-	subGraph := graph.buildTypeDependencies(reflect.ValueOf(instance), nil)
+	subGraph := graph.buildTypeDependencies(t, reflect.ValueOf(instance), nil)
 	graph.subGraph = subGraph
 	return graph
 }
