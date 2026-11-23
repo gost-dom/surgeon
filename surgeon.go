@@ -3,7 +3,6 @@ package surgeon
 import (
 	"fmt"
 	"reflect"
-	"slices"
 	"strings"
 )
 
@@ -29,14 +28,12 @@ var DiagnosticsMode bool
 func buildGraph(instance any, t reflect.Type, scopes ...Scope) graph {
 	graph := graph{
 		t,
-		newGraphDependencies(),
 		make(map[reflect.Type]struct{}),
 		scopes,
 		nil,
 		make(map[reflect.Type]graphValue),
 	}
 	subGraph := graph.buildTypeDependencies(reflect.ValueOf(instance), nil)
-	// graph.dependencies = subGraph.deps()
 	graph.subGraph = subGraph
 	return graph
 }
@@ -118,13 +115,6 @@ func (t types) String() string {
 	return strings.Join(names, ", ")
 }
 
-func mergeDeps[T any, U any](dst *Graph[T], src *Graph[U]) {
-	dst.dependencies.merge(src.dependencies)
-	for intf := range src.interfaces {
-		dst.registerInterface(intf)
-	}
-}
-
 func isPointer(t reflect.Type) bool { return t.Kind() == reflect.Pointer }
 
 type debugInfo struct {
@@ -166,68 +156,14 @@ type kv[T any, U any] struct {
 	v U
 }
 
-func iterateStringMapSorted[T any](types map[string]T) []kv[string, T] {
-	keys := make([]string, 0, len(types))
-	for k := range types {
-		keys = append(keys, k)
-	}
-	slices.Sort(keys)
-	res := make([]kv[string, T], len(keys))
-	for i, k := range keys {
-		res[i] = kv[string, T]{k, types[k]}
-	}
-	return res
-}
-
 func Debug[T any](a *Graph[T]) string {
 	var b strings.Builder
 	b.WriteString("Registered types:\n")
-	for k, v := range a.dependencies.AllSorted() {
-		fieldToDeps := make(map[string][]reflect.Type)
-		b.WriteString(fmt.Sprintf(" - %s\n", k.Name()))
-		b.WriteString("    By dependency\n")
-		for k2, f := range v.AllSorted() {
-			b.WriteString(fmt.Sprintf("     - %s (count: %d)\n", printType(k2), len(f)))
-			for _, d := range f {
-				n := d.Name
-				fieldToDeps[n] = append(fieldToDeps[n], k2)
-			}
-		}
-		b.WriteString("    By field\n")
-		for _, kv := range iterateStringMapSorted(fieldToDeps) {
-			n := kv.k
-			deps := kv.v
-			b.WriteString(fmt.Sprintf("    - %s\n", n))
-			for _, d := range deps {
-				b.WriteString(fmt.Sprintf("      - %s\n", printType(d)))
-			}
-		}
-	}
 	b.WriteString("Registered interfaces:\n")
 	for t := range a.interfaces {
-		b.WriteString(fmt.Sprintf("- %s\n", printType(t)))
+		fmt.Fprintf(&b, "- %s\n", printType(t))
 	}
 	return b.String()
-}
-
-func allDepsOfNewInstance(t reflect.Type, instance any, scopes []Scope) (types, *Graph[any]) {
-	injectedType := reflect.TypeOf(instance)
-	depGraph := BuildGraph(instance, scopes...)
-	var allDeps []reflect.Type
-	if isPointer(injectedType) {
-		allDeps = append(allDeps, injectedType)
-		injectedType = injectedType.Elem()
-	}
-	allDeps = append(allDeps, t)
-	for dep, fields := range depGraph.dependencies.get(injectedType).All() {
-		deps := make([]reflect.Type, len(fields))
-		for i := range fields {
-			deps[i] = dep
-		}
-		allDeps = append(allDeps, deps...)
-	}
-	allDeps = append(allDeps, injectedType)
-	return allDeps, depGraph
 }
 
 // Create a new graph with a dependency replaced by a new implementation. Panics
@@ -238,7 +174,6 @@ func Replace[V any, T any](a *Graph[T], instance V) *Graph[T] {
 	val := res.replace(reflect.ValueOf(instance), reflect.TypeFor[V]())
 	res.instance = val.Interface().(T)
 	return res
-
 }
 
 func ReplaceAll[T any](a *Graph[T], instance any) (res *Graph[T]) {

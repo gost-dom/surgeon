@@ -17,14 +17,6 @@ type graphValue struct {
 
 type graph struct {
 	t reflect.Type
-	// First key is a type that _has_ dependencies, the "dependee".
-	// The inner map is a map of all direct and indirect dependencies to the
-	// fields on the dependee that has this as a dependecy.
-	// This means, when replacing dependency of type A on an instance, we look
-	// up the instance's type in the first map. Then we lookup the dependency
-	// type (A) in the second map, which tells which fields in the instance that
-	// has either a direct or indirect dependency to A.
-	dependencies graphDependencies
 	// interfaces contains a list of known interface types in the dependency
 	// graph.
 	interfaces map[reflect.Type]struct{}
@@ -100,28 +92,6 @@ func (g *Graph[T]) Instance() T {
 	return g.instance
 }
 
-func (g *Graph[T]) cleanTypes(types []reflect.Type) (res bool) {
-	for _, t := range types {
-		found := false
-		for _, v := range g.dependencies.All() {
-			v2 := v.get(t)
-			if len(v2) == 0 {
-				v.delete(t)
-			} else {
-				found = true
-			}
-		}
-		if !found {
-			g.removeInterface(t)
-			if g.dependencies.get(t) != nil {
-				g.dependencies.delete(t)
-				res = true
-			}
-		}
-	}
-	return
-}
-
 func (g *graph) replace(
 	newValue reflect.Value,
 	type_ reflect.Type,
@@ -143,7 +113,6 @@ func (g *Graph[T]) clone() *Graph[T] {
 	return &Graph[T]{
 		graph{
 			reflect.TypeFor[T](),
-			g.dependencies.clone(),
 			maps.Clone(g.interfaces),
 			g.scopes,
 			g.subGraph,
