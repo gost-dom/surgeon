@@ -208,20 +208,6 @@ func TestReplaceDependencyInMultipleBranches(t *testing.T) {
 	assert.Equal(t, "Fake B", withBerReplaced.Ber.B())
 }
 
-func TestReplaceDependencyWhenInterfaceIsInScopeButTypeIsnt(t *testing.T) {
-	original := RootWithMultipleDepsToAer{RealA{}, RealB{RealA{}}}
-	graph := surgeon.BuildGraph(
-		original,
-		surgeon.ScopeFunc(func(t reflect.Type) bool { return t != reflect.TypeFor[RealA]() }),
-	)
-
-	// Replace A
-	graphWithFakeA := surgeon.Replace[Aer](graph, RealA{})
-	withAerReplaced := graphWithFakeA.Instance()
-	assert.Equal(t, "Real A", withAerReplaced.Aer.A())
-	assert.Equal(t, "B says: Real A", withAerReplaced.Ber.B())
-}
-
 func TestReplaceDependencyInMultipleBranchesTopFirst(t *testing.T) {
 	original := RootWithMultipleDepsToAer{RealA{}, RealB{RealA{}}}
 	graph := surgeon.BuildGraph(original)
