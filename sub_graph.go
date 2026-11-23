@@ -171,13 +171,21 @@ func (g structGraph) interfaces() typeset {
 }
 
 type structFieldGraph struct {
-	t        reflect.Type
-	field    reflect.StructField
-	subGraph subGraph
+	t     reflect.Type
+	field reflect.StructField
+	sub   subGraph
+	intfs typeset
+	tps   types
 }
 
-func (g structFieldGraph) interfaces() typeset { return g.subGraph.interfaces() }
-func (g structFieldGraph) types() types        { return g.subGraph.types() }
+func (g structFieldGraph) interfaces() typeset { return g.intfs }
+func (g structFieldGraph) types() types        { return g.tps }
+
+func (g *structFieldGraph) cacheTypes() {
+	g.intfs = make(typeset)
+	maps.Copy(g.intfs, g.sub.interfaces())
+	g.tps = slices.Clone(g.sub.types())
+}
 
 func (g structFieldGraph) replace(
 	objCopy reflect.Value,
@@ -185,11 +193,12 @@ func (g structFieldGraph) replace(
 	sg subGraph,
 ) structFieldGraph {
 	if g.field.Type == t {
-		g.subGraph = sg
+		g.sub = sg
 	} else {
-		g.subGraph, _ = g.subGraph.replace(t, sg, g.field.Anonymous)
+		g.sub, _ = g.sub.replace(t, sg, g.field.Anonymous)
 	}
-	objCopy.FieldByIndex(g.field.Index).Set(g.subGraph.value())
+	objCopy.FieldByIndex(g.field.Index).Set(g.sub.value())
+	g.cacheTypes()
 	return g
 }
 
@@ -199,7 +208,7 @@ func (g structGraph) String() string       { return "Struct: " + printType(g.t) 
 func (g structGraph) types() types {
 	res := types{g.t}
 	for _, f := range g.fields {
-		res = append(res, f.subGraph.types()...)
+		res = append(res, f.sub.types()...)
 	}
 	return res
 }
@@ -234,7 +243,9 @@ func (c ctor) newStructGraph(t reflect.Type, v reflect.Value) subGraph {
 			fieldValue.Type(), fieldValue,
 			c.visitedTypes,
 		)
-		res.fields = append(res.fields, structFieldGraph{t, f, subGraph})
+		sf := structFieldGraph{t: t, field: f, sub: subGraph}
+		sf.cacheTypes()
+		res.fields = append(res.fields, sf)
 	}
 	res.cacheTypes()
 	return res
