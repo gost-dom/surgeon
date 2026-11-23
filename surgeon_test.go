@@ -179,7 +179,6 @@ func TestReplaceFirstLayersOfAbstractions(t *testing.T) {
 	instance := graph.Instance()
 	assert.Equal(t, "Fake B", instance.Ber.B())
 
-	fmt.Println("--------")
 	// There should no longer be an Aer in the graph
 	assert.PanicsWithValue(
 		t,
@@ -197,15 +196,12 @@ func TestReplaceDependencyInMultipleBranches(t *testing.T) {
 	original := RootWithMultipleDepsToAer{RealA{}, RealB{RealA{}}}
 	graph := surgeon.BuildGraph(original)
 
-	fmt.Println("----------- Replace one")
 	// Replace A
 	graphWithFakeA := surgeon.Replace[Aer](graph, &FakeA{})
-	fmt.Println("----------- replaced one")
 	withAerReplaced := graphWithFakeA.Instance()
 	assert.Equal(t, "Fake A", withAerReplaced.Aer.A())
 	assert.Equal(t, "B says: Fake A", withAerReplaced.Ber.B())
 
-	fmt.Println("-----------")
 	// Replace B after A
 	withBerReplaced := surgeon.Replace[Ber](graphWithFakeA, &FakeB{}).Instance()
 	assert.Equal(t, "Fake A", withBerReplaced.Aer.A())
@@ -322,9 +318,7 @@ func TestReplacedDepenciesAreInitialized(t *testing.T) {
 		C: &InitializableC{},
 	}
 	graph := surgeon.BuildGraph(&root)
-	fmt.Println("-----")
 	cloned := surgeon.Replace[Aer](graph, FakeA{}).Instance()
-	fmt.Println("-----")
 	assert := assert.New(t)
 
 	// Assert original
@@ -350,9 +344,7 @@ func TestReplacedDepenciesAreInitializedNonPointer(t *testing.T) {
 		C: &InitializableC{},
 	}
 	graph := surgeon.BuildGraph(&root)
-	fmt.Println("--------")
 	cloned := surgeon.Replace[Aer](graph, FakeA{}).Instance()
-	fmt.Println("--------")
 	assert := assert.New(t)
 
 	// Assert clone

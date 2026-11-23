@@ -1,7 +1,6 @@
 package surgeon
 
 import (
-	"fmt"
 	"reflect"
 	"slices"
 )
@@ -66,11 +65,7 @@ func (g interfaceGraph) deps() graphDependencies {
 
 func (g interfaceGraph) replace(t reflect.Type, v subGraph, _ bool) (subGraph, bool) {
 	var modified bool
-	fmt.Println("Replace interface", printType(g.t), printType(t))
-	fmt.Printf(" - With: %s\n", v)
 	if g.t == t {
-		fmt.Println("Hello")
-		// g.v.Set(v)
 		g.sub = v
 		g.v = g.sub.value()
 		return g, false
@@ -78,9 +73,6 @@ func (g interfaceGraph) replace(t reflect.Type, v subGraph, _ bool) (subGraph, b
 
 	g.sub, modified = g.sub.replace(t, v, false)
 	g.v = g.sub.value()
-	// g.v.Set(g.sub.value())
-	fmt.Println("Go for it!!!")
-	// reflect.Indirect(g.v).Set(g.sub.value())
 	return g, modified
 }
 
@@ -105,9 +97,6 @@ func (g pointerGraph) deps() graphDependencies {
 }
 
 func (g pointerGraph) replace(t reflect.Type, v subGraph, embed bool) (subGraph, bool) {
-	fmt.Println("Replace pointer", printType(g.t), printType(t))
-	fmt.Printf(" - With: %s\n", v)
-
 	if g.t == t {
 		g.v = v.value()
 		g.sub = v
@@ -126,7 +115,6 @@ type ctor struct {
 }
 
 func (c ctor) newInterfaceGraph(t reflect.Type, v reflect.Value) subGraph {
-	fmt.Println("Build interface type", printType(t))
 	res := interfaceGraph{t: t, v: v}
 	if !v.IsZero() {
 		e := v.Elem()
@@ -136,7 +124,6 @@ func (c ctor) newInterfaceGraph(t reflect.Type, v reflect.Value) subGraph {
 }
 
 func (c ctor) newPointerGraph(t reflect.Type, v reflect.Value) subGraph {
-	fmt.Println("Build pointer type", printType(t))
 	res := pointerGraph{t: t, v: v}
 	isZero := v.IsZero()
 	if isZero {
@@ -175,22 +162,12 @@ func (g structFieldGraph) replace(
 	t reflect.Type,
 	sg subGraph,
 ) structFieldGraph {
-	fmt.Printf("Replace struct Field %s.%s (%s)\n", g.t, g.field.Name, printType(t))
-	fmt.Printf(" - Has: %s\n", g.subGraph)
-	fmt.Printf(" - With: %s\n", sg)
-	fmt.Printf(" - New value: %T %+v\n", sg.value().Interface(), sg.value().Interface())
-	// g.subGraph = sg
 	if g.field.Type == t {
-		fmt.Println("   - Same type!")
-		// g.v = sg.value()
 		g.subGraph = sg
-		// g.v.Set(sg.value())
 	} else {
-		fmt.Println("   - Not same type!")
 		g.subGraph, _ = g.subGraph.replace(t, sg, g.field.Anonymous)
 	}
 	objCopy.FieldByIndex(g.field.Index).Set(g.subGraph.value())
-	// g.v.Set(sg.value())
 	return g
 }
 
@@ -213,50 +190,26 @@ func (g structGraph) deps() graphDependencies {
 		for _, t := range f.subGraph.types() {
 			typeDeps.append(t, f.field)
 		}
-		// typeDeps.append(
 	}
 	deps.set(g.t, typeDeps)
 	return deps
 }
 
 func (g structGraph) replace(t reflect.Type, v subGraph, embed bool) (subGraph, bool) {
-	fmt.Println("Replace struct", printType(g.t), printType(t))
-	fmt.Printf(" - With graph: %s\n", v)
 	var modified bool
 	res := g
 	res.fields = slices.Clone(res.fields)
-	// deps := g.deps().get(g.t)
 
 	objCopyPtr := reflect.New(g.t)
 	objCopy := reflect.Indirect(objCopyPtr)
 	objCopy.Set(g.v)
-	// fieldsToUpdate := slices.Clone(deps.get(t))
 	for i, f := range res.fields {
 		if slices.Contains(f.subGraph.types(), t) {
-			// for _, field := range fieldsToUpdate {
-			// 	if field.Name == f.field.Name {
 			res.fields[i] = f.replace(objCopy, t, v)
-			// 		continue out
-			// 	}
-			// }
 			modified = true
 		}
 	}
-	// if !modified {
-	// 	panic("Foobar")
-	// }
 	res.v = objCopy
-	// for _, f := range slices.Clone(deps.get(t)) {
-	// 	if slices.Contains(handledFields, f.Name) {
-	// 		continue
-	// 	}
-	// 	fieldValue := objCopy.FieldByIndex(f.Index)
-	// 	handledFields = append(handledFields, f.Name)
-	// 	if f.Type == t {
-	// 		fieldValue.Set(v)
-	// 	} else {
-	// 	}
-	// }
 	if modified && !embed {
 		if i, ok := objCopyPtr.Interface().(Initer); ok {
 			i.Init()
@@ -266,11 +219,9 @@ func (g structGraph) replace(t reflect.Type, v subGraph, embed bool) (subGraph, 
 }
 
 func (c ctor) newStructGraph(t reflect.Type, v reflect.Value) subGraph {
-	fmt.Println("New struct type", printType(t))
 	res := structGraph{t: t, v: v}
 	typeDependencies := newGraphDependency()
 	for f, fieldValue := range c.g.inScopeFields(v) {
-		fmt.Printf("Build field %s.%s\n", t.Name(), f.Name)
 		subGraph := c.g.buildTypeDependencies(
 			fieldValue,
 			c.visitedTypes,
@@ -279,7 +230,6 @@ func (c ctor) newStructGraph(t reflect.Type, v reflect.Value) subGraph {
 		for _, depType := range subGraph.types() {
 			typeDependencies.append(depType, f)
 		}
-		fmt.Printf("Field complete %s.%s - %s\n", t.Name(), f.Name, subGraph)
 	}
 	// c.g.dependencies.set(t, typeDependencies)
 	return res

@@ -139,9 +139,7 @@ func (g *graph) replace2(
 	newValue reflect.Value,
 	type_ reflect.Type,
 ) reflect.Value {
-	fmt.Println("--- Build replacement type build ---")
 	newValueGraph := buildGraph(newValue.Interface(), type_, g.scopes...)
-	fmt.Println("--- Replacement graph build ---")
 	sg, modified := g.subGraph.replace(type_, newValueGraph.subGraph, false)
 	if !modified {
 		msg := fmt.Sprintf(
@@ -168,9 +166,7 @@ func (g *graph) replace(
 	replacedDeps []reflect.Type,
 	stack []debugInfo,
 ) (reflect.Value, types, types) {
-	fmt.Println("--- Build replacement type build ---")
 	newValueGraph := buildGraph(newValue.Interface(), type_, g.scopes...)
-	fmt.Println("--- Replacement graph build ---")
 	sg, modified := g.subGraph.replace(type_, newValueGraph.subGraph, false)
 	if !modified {
 		msg := fmt.Sprintf(
@@ -181,115 +177,6 @@ func (g *graph) replace(
 	}
 	g.subGraph = sg
 	return sg.value(), nil, nil
-	objType := graphObj.Type()
-	stack = append(stack, debugInfo{Type: objType})
-
-	isInterface := objType.Kind() == reflect.Interface
-	if isInterface {
-		graphObj = graphObj.Elem()
-		objType = graphObj.Type()
-	}
-	thisIsPointer := objType.Kind() == reflect.Pointer
-	if thisIsPointer {
-		graphObj = graphObj.Elem()
-		objType = graphObj.Type()
-	}
-
-	deps := g.dependencies.get(objType)
-	ts := deps.get(type_)
-	fieldsToUpdate := slices.Clone(ts)
-	if len(fieldsToUpdate) == 0 {
-		if isRoot {
-			msg := fmt.Sprintf(
-				"surgeon: replacing type %s: no dependency in the graph",
-				printType(type_),
-			)
-			panic(msg)
-		} else {
-			var stackInfo strings.Builder
-			for _, stack := range stack {
-				fmt.Fprintf(&stackInfo, "  - Type: %s\n", printType(stack.Type))
-			}
-			msg := fmt.Sprintf(
-				"surgeon: Dependency tree is in an inconsistent state %s has no dependency to %s.\n- Please submit an issue at %s\n- Type replace type stack: \n%s",
-				printType(objType),
-				printType(type_),
-				newIssueUrl,
-				stackInfo.String(),
-			)
-			panic(msg)
-		}
-	}
-
-	objCopyPtr := reflect.New(objType)
-	objCopy := reflect.Indirect(objCopyPtr)
-	objCopy.Set(graphObj)
-
-	var depsRemoved types
-	var depsAdded types
-	var handledFields []string
-	for _, f := range fieldsToUpdate {
-		if slices.Contains(handledFields, f.Name) {
-			continue
-		}
-		handledFields = append(handledFields, f.Name)
-		fieldValue := objCopy.FieldByIndex(f.Index)
-		var depsRemovedInIteration types
-		var depsAddedInIteration types
-		if f.Type == type_ {
-			depsRemovedInIteration = getFieldDeps(orgDeps, objType, f)
-			depsAddedInIteration = replacedDeps
-			g.setFieldDeps(objType, replacedDeps, f)
-			fieldValue.Set(newValue)
-		} else {
-			var v reflect.Value
-			v, depsRemovedInIteration, depsAddedInIteration = g.replace(
-				fieldValue,
-				newValue,
-				orgDeps,
-				type_,
-				false,
-				replacedDeps,
-				stack,
-			)
-			fieldValue.Set(v)
-			for _, newDep := range depsAddedInIteration {
-				deps.append(newDep, f)
-			}
-			for _, d := range depsRemovedInIteration {
-				depFields := deps.get(d)
-				idx := slices.IndexFunc(
-					depFields,
-					func(x reflect.StructField) bool { return x.Name == f.Name },
-				)
-				if idx == -1 {
-					panic(
-						fmt.Sprintf(
-							"Bad field: %s (%s) - %#v",
-							f.Name,
-							printType(objType),
-							f,
-						),
-					)
-				}
-				deps.set(d, slices.Delete(depFields, idx, idx+1))
-			}
-		}
-
-		depsRemoved = append(depsRemoved, depsRemovedInIteration...)
-		depsAdded = append(depsAdded, depsAddedInIteration...)
-	}
-
-	var result reflect.Value
-	if thisIsPointer {
-		result = objCopyPtr
-	} else {
-		result = objCopy
-	}
-	if i, ok := result.Interface().(Initer); ok {
-		i.Init()
-	}
-	return result, depsRemoved, depsAdded
 }
 
 func (g *Graph[T]) clone() *Graph[T] {
