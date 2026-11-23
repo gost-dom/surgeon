@@ -147,14 +147,27 @@ type structGraph struct {
 	t      reflect.Type
 	v      reflect.Value
 	fields []structFieldGraph
+	intfs  typeset
+	tps    map[reflect.Type][]int
+}
+
+func (g *structGraph) cacheTypes() {
+	g.intfs = make(typeset)
+	g.tps = make(map[reflect.Type][]int)
+	for _, f := range g.fields {
+		maps.Copy(g.intfs, f.interfaces())
+	}
+	for i, f := range g.fields {
+		for _, t := range f.types() {
+			if !slices.Contains(g.tps[t], i) {
+				g.tps[t] = append(g.tps[t], i)
+			}
+		}
+	}
 }
 
 func (g structGraph) interfaces() typeset {
-	res := make(typeset)
-	for _, f := range g.fields {
-		maps.Copy(res, f.interfaces())
-	}
-	return res
+	return g.intfs
 }
 
 type structFieldGraph struct {
@@ -163,9 +176,8 @@ type structFieldGraph struct {
 	subGraph subGraph
 }
 
-func (g structFieldGraph) interfaces() typeset {
-	return g.subGraph.interfaces()
-}
+func (g structFieldGraph) interfaces() typeset { return g.subGraph.interfaces() }
+func (g structFieldGraph) types() types        { return g.subGraph.types() }
 
 func (g structFieldGraph) replace(
 	objCopy reflect.Value,
@@ -200,11 +212,10 @@ func (g structGraph) replace(t reflect.Type, v subGraph, embed bool) (subGraph, 
 	objCopyPtr := reflect.New(g.t)
 	objCopy := reflect.Indirect(objCopyPtr)
 	objCopy.Set(g.v)
-	for i, f := range res.fields {
-		if slices.Contains(f.subGraph.types(), t) {
-			res.fields[i] = f.replace(objCopy, t, v)
-			modified = true
-		}
+	for _, i := range g.tps[t] {
+		f := res.fields[i]
+		res.fields[i] = f.replace(objCopy, t, v)
+		modified = true
 	}
 	res.v = objCopy
 	if modified && !embed {
@@ -212,6 +223,7 @@ func (g structGraph) replace(t reflect.Type, v subGraph, embed bool) (subGraph, 
 			i.Init()
 		}
 	}
+	res.cacheTypes()
 	return res, modified
 }
 
@@ -224,5 +236,6 @@ func (c ctor) newStructGraph(t reflect.Type, v reflect.Value) subGraph {
 		)
 		res.fields = append(res.fields, structFieldGraph{t, f, subGraph})
 	}
+	res.cacheTypes()
 	return res
 }
