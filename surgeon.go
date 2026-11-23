@@ -35,7 +35,9 @@ func buildGraph(instance any, t reflect.Type, scopes ...Scope) graph {
 		nil,
 		make(map[reflect.Type]graphValue),
 	}
-	graph.buildTypeDependencies(reflect.ValueOf(instance), nil)
+	subGraph := graph.buildTypeDependencies(reflect.ValueOf(instance), nil)
+	// graph.dependencies = subGraph.deps()
+	graph.subGraph = subGraph
 	return graph
 }
 
@@ -233,61 +235,66 @@ func allDepsOfNewInstance(t reflect.Type, instance any, scopes []Scope) (types, 
 // dependency tree. Panics if the replaced type isn't an interface.
 func Replace[V any, T any](a *Graph[T], instance V) *Graph[T] {
 	res := a.clone()
-	t := reflect.TypeFor[V]()
-	if t.Kind() != reflect.Interface {
-		panic("surgeon: Replaced type must be an interface")
-	}
-
-	allDeps, depGraph := allDepsOfNewInstance(t, instance, a.scopes)
-
-	replacedInstance, removedTypes, _ := res.replace(
-		reflect.ValueOf(a.instance), reflect.ValueOf(instance),
-		res.dependencies.clone(),
-		t, true, allDeps, nil)
-	for res.cleanTypes(removedTypes) {
-	}
-	mergeDeps(res, depGraph)
-
-	res.instance = replacedInstance.Interface().(T)
-
-	if DiagnosticsMode {
-		expectedGraph := BuildGraph(res.instance, a.scopes...)
-		expectedGraph.values = nil
-		res.values = nil
-		if !reflect.DeepEqual(expectedGraph, res) {
-			fmt.Println(
-				"Objects identical: ",
-				reflect.DeepEqual(expectedGraph.instance, res.instance),
-			)
-			fmt.Println(
-				"Scopes identical: ",
-				reflect.DeepEqual(expectedGraph.scopes, res.scopes),
-			)
-			fmt.Println(
-				"Dependencies identical: ",
-				reflect.DeepEqual(expectedGraph.dependencies, res.dependencies),
-			)
-			fmt.Println(
-				"Interfaces identical: ",
-				reflect.DeepEqual(expectedGraph.interfaces, res.interfaces),
-			)
-			panic(fmt.Sprintf(`  --- Surgeon inconsistency detected ---
-
-## Expected graph:
-%s
-
-## Actual graph:
-%s
-
-## Original graph:
-%s
-
-## Graph of new dependency:
-%s
-	`, Debug(expectedGraph), Debug(res), Debug(a), Debug(depGraph)))
-		}
-	}
+	val := res.replace2(reflect.ValueOf(instance), reflect.TypeFor[V]())
+	res.instance = val.Interface().(T)
 	return res
+
+	//	t := reflect.TypeFor[V]()
+	//	if t.Kind() != reflect.Interface {
+	//		panic("surgeon: Replaced type must be an interface")
+	//	}
+	//
+	//	allDeps, depGraph := allDepsOfNewInstance(t, instance, a.scopes)
+	//
+	//	replacedInstance, removedTypes, _ := res.replace(
+	//		reflect.ValueOf(a.instance), reflect.ValueOf(instance),
+	//		res.dependencies.clone(),
+	//		t, true, allDeps, nil)
+	//	for res.cleanTypes(removedTypes) {
+	//	}
+	//	mergeDeps(res, depGraph)
+	//
+	//	res.instance = replacedInstance.Interface().(T)
+	//
+	//	if DiagnosticsMode {
+	//		expectedGraph := BuildGraph(res.instance, a.scopes...)
+	//		expectedGraph.values = nil
+	//		res.values = nil
+	//		if !reflect.DeepEqual(expectedGraph, res) {
+	//			fmt.Println(
+	//				"Objects identical: ",
+	//				reflect.DeepEqual(expectedGraph.instance, res.instance),
+	//			)
+	//			fmt.Println(
+	//				"Scopes identical: ",
+	//				reflect.DeepEqual(expectedGraph.scopes, res.scopes),
+	//			)
+	//			fmt.Println(
+	//				"Dependencies identical: ",
+	//				reflect.DeepEqual(expectedGraph.dependencies, res.dependencies),
+	//			)
+	//			fmt.Println(
+	//				"Interfaces identical: ",
+	//				reflect.DeepEqual(expectedGraph.interfaces, res.interfaces),
+	//			)
+	//			panic(fmt.Sprintf(`  --- Surgeon inconsistency detected ---
+	//
+	// ## Expected graph:
+	// %s
+	//
+	// ## Actual graph:
+	// %s
+	//
+	// ## Original graph:
+	// %s
+	//
+	// ## Graph of new dependency:
+	// %s
+	//
+	//	`, Debug(expectedGraph), Debug(res), Debug(a), Debug(depGraph)))
+	//		}
+	//	}
+	//	return res
 }
 
 func ReplaceAll[T any](a *Graph[T], instance any) (res *Graph[T]) {

@@ -135,6 +135,25 @@ func (g *graph) setFieldDeps(t reflect.Type, deps types, field reflect.StructFie
 	}
 }
 
+func (g *graph) replace2(
+	newValue reflect.Value,
+	type_ reflect.Type,
+) reflect.Value {
+	fmt.Println("--- Build replacement type build ---")
+	newValueGraph := buildGraph(newValue.Interface(), type_, g.scopes...)
+	fmt.Println("--- Replacement graph build ---")
+	sg, modified := g.subGraph.replace(type_, newValueGraph.subGraph, false)
+	if !modified {
+		msg := fmt.Sprintf(
+			"surgeon: replacing type %s: no dependency in the graph",
+			printType(type_),
+		)
+		panic(msg)
+	}
+	g.subGraph = sg
+	return sg.value()
+}
+
 // replace rebuilds the parts of the graph in graphObj by replacing dependencies
 // of type t with the value newValue.
 //
@@ -149,6 +168,19 @@ func (g *graph) replace(
 	replacedDeps []reflect.Type,
 	stack []debugInfo,
 ) (reflect.Value, types, types) {
+	fmt.Println("--- Build replacement type build ---")
+	newValueGraph := buildGraph(newValue.Interface(), type_, g.scopes...)
+	fmt.Println("--- Replacement graph build ---")
+	sg, modified := g.subGraph.replace(type_, newValueGraph.subGraph, false)
+	if !modified {
+		msg := fmt.Sprintf(
+			"surgeon: replacing type %s: no dependency in the graph",
+			printType(type_),
+		)
+		panic(msg)
+	}
+	g.subGraph = sg
+	return sg.value(), nil, nil
 	objType := graphObj.Type()
 	stack = append(stack, debugInfo{Type: objType})
 
@@ -267,7 +299,7 @@ func (g *Graph[T]) clone() *Graph[T] {
 			g.dependencies.clone(),
 			maps.Clone(g.interfaces),
 			g.scopes,
-			nil,
+			g.subGraph,
 			maps.Clone(g.values),
 		},
 		g.instance,
