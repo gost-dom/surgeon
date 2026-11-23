@@ -30,7 +30,8 @@ type graph struct {
 	interfaces map[reflect.Type]struct{}
 	// scopes define which types should be analysed in the graph. Generally you
 	// want to add your root scope.
-	scopes []Scope
+	scopes   []Scope
+	subGraph subGraph
 }
 
 // The Graph is the result of analysing a real object graph.
@@ -77,34 +78,23 @@ func (g *graph) buildTypeDependencies(
 	v reflect.Value,
 	s builderStrategy,
 	visitedTypes []reflect.Type,
-) types {
+) (types, subGraph) {
 	type_ := v.Type()
 	g.assertNoCyclicDeps(type_, visitedTypes)
 	visitedTypes = append(visitedTypes, type_)
+	ctor := ctor{g: g, s: s, visitedTypes: visitedTypes}
 
 	switch type_.Kind() {
 	case reflect.Interface:
 		g.registerInterface(type_)
-		if v.IsZero() {
-			return types{type_}
-		}
-		e := v.Elem()
-		tmp := g.buildTypeDependencies(e, s, visitedTypes)
-		tmp.append(type_)
-		return tmp
+		return ctor.newInterfaceGraph(type_, v)
 	case reflect.Pointer:
-		if v.IsZero() {
-			return s.nilPointer(v, visitedTypes)
-		}
-		e := v.Elem()
-		tmp := g.buildTypeDependencies(e, s, visitedTypes)
-		tmp.append(type_)
-		return tmp
+		return ctor.newPointerGraph(type_, v)
 	case reflect.Struct:
 		var dependencies types
 		typeDependencies := newGraphDependency()
 		for f, fieldValue := range g.inScopeFields(v) {
-			fieldDependencies := g.buildTypeDependencies(
+			fieldDependencies, _ := g.buildTypeDependencies(
 				fieldValue,
 				s,
 				visitedTypes,
@@ -116,9 +106,10 @@ func (g *graph) buildTypeDependencies(
 		}
 		g.dependencies.set(type_, typeDependencies)
 		dependencies.append(type_)
-		return dependencies
+		_, g := ctor.newStructGraph(type_, v)
+		return dependencies, g
 	}
-	return nil
+	return nil, emptyGraph{}
 }
 
 func (g *Graph[T]) Instance() T {
@@ -292,6 +283,7 @@ func (g *Graph[T]) clone() *Graph[T] {
 			g.dependencies.clone(),
 			maps.Clone(g.interfaces),
 			g.scopes,
+			nil,
 		},
 		g.instance,
 		maps.Clone(g.values),

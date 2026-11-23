@@ -42,10 +42,11 @@ var DiagnosticsMode bool
 func BuildGraph[T any](instance T, scopes ...Scope) *Graph[T] {
 	result := &Graph[T]{
 		graph: graph{
-			t:            reflect.TypeFor[T](),
-			scopes:       scopes,
-			dependencies: newGraphDependencies(),
-			interfaces:   make(map[reflect.Type]struct{}),
+			reflect.TypeFor[T](),
+			newGraphDependencies(),
+			make(map[reflect.Type]struct{}),
+			scopes,
+			nil,
 		},
 		instance: instance,
 		values:   make(map[reflect.Type]graphValue),
@@ -99,7 +100,7 @@ func (i initializePointerStrategy[T]) nilPointer(v reflect.Value,
 	}
 
 	e := v.Elem()
-	tmp := i.graph.buildTypeDependencies(e, i, visitedTypes)
+	tmp, _ := i.graph.buildTypeDependencies(e, i, visitedTypes)
 	tmp.append(type_)
 
 	if init, ok := v.Interface().(Initer); ok && !i.graph.values[type_].initialized {
