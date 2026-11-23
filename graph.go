@@ -15,9 +15,8 @@ type graphValue struct {
 	initialized bool
 }
 
-// The Graph is the result of analysing a real object graph.
-type Graph[T any] struct {
-	instance T
+type graph struct {
+	t reflect.Type
 	// First key is a type that _has_ dependencies, the "dependee".
 	// The inner map is a map of all direct and indirect dependencies to the
 	// fields on the dependee that has this as a dependecy.
@@ -32,11 +31,17 @@ type Graph[T any] struct {
 	// scopes define which types should be analysed in the graph. Generally you
 	// want to add your root scope.
 	scopes []Scope
+}
+
+// The Graph is the result of analysing a real object graph.
+type Graph[T any] struct {
+	graph
+	instance T
 	// values contains _canonical_ values for each type.
 	values map[reflect.Type]graphValue
 }
 
-func (g *Graph[T]) inScope(t reflect.Type) bool {
+func (g *graph) inScope(t reflect.Type) bool {
 	if len(g.scopes) == 0 {
 		return true
 	}
@@ -52,11 +57,11 @@ func (g *Graph[T]) inScope(t reflect.Type) bool {
 	return false
 }
 
-func (g *Graph[T]) registerInterface(intfType reflect.Type) {
+func (g *graph) registerInterface(intfType reflect.Type) {
 	g.interfaces[intfType] = struct{}{}
 }
 
-func (g *Graph[T]) removeInterface(intfType reflect.Type) {
+func (g *graph) removeInterface(intfType reflect.Type) {
 	delete(g.interfaces, intfType)
 }
 
@@ -68,7 +73,7 @@ func (g *Graph[T]) removeInterface(intfType reflect.Type) {
 // The result is all types that the value depends on directly or indirectly. The
 // same type can have multiple entries, if a value has multiple paths to that
 // dependency. A likely example would be a database connection pool.
-func (g *Graph[T]) buildTypeDependencies(
+func (g *graph) buildTypeDependencies(
 	v reflect.Value,
 	s builderStrategy,
 	visitedTypes []reflect.Type,
@@ -139,7 +144,7 @@ func (g *Graph[T]) cleanTypes(types []reflect.Type) (res bool) {
 	return
 }
 
-func (g *Graph[T]) setFieldDeps(t reflect.Type, deps types, field reflect.StructField) {
+func (g *graph) setFieldDeps(t reflect.Type, deps types, field reflect.StructField) {
 	oldDeps := g.dependencies.get(t)
 	for k, v := range oldDeps.All() {
 		oldDeps.set(k, slices.DeleteFunc(
@@ -158,7 +163,7 @@ func (g *Graph[T]) setFieldDeps(t reflect.Type, deps types, field reflect.Struct
 // Panics if the dependency doesn't exist in the graph. If this scenario is
 // detected on anything but the root, this is a bug in surgeon. isRoot is used
 // only to create a helpful error message, "It's not you, it's us!".
-func (g *Graph[T]) replace(
+func (g *graph) replace(
 	graphObj, newValue reflect.Value,
 	orgDeps graphDependencies,
 	type_ reflect.Type,
@@ -279,10 +284,13 @@ func (g *Graph[T]) replace(
 
 func (g *Graph[T]) clone() *Graph[T] {
 	return &Graph[T]{
+		graph{
+			reflect.TypeFor[T](),
+			g.dependencies.clone(),
+			maps.Clone(g.interfaces),
+			g.scopes,
+		},
 		g.instance,
-		g.dependencies.clone(),
-		maps.Clone(g.interfaces),
-		g.scopes,
 		maps.Clone(g.values),
 	}
 }
@@ -305,7 +313,7 @@ func (g *Graph[T]) Inject(instance any) {
 			fmt.Sprintf(
 				"surgeon: Graph.Inject: Instance of type %s does not implement an interface in the dependency graph of %s (has this already been replaced in this graph?)",
 				printType(t),
-				printType(reflect.TypeFor[T]()),
+				printType(g.t),
 			),
 		)
 	}
@@ -399,7 +407,7 @@ func (g *Graph[T]) validate(v reflect.Value) []error {
 // applicable for processing by Surgeon. These fields must be
 //   - Exported
 //   - Have a type that is in scope, if scopes are supplied.
-func (g *Graph[T]) inScopeFields(v reflect.Value) iter.Seq2[reflect.StructField, reflect.Value] {
+func (g *graph) inScopeFields(v reflect.Value) iter.Seq2[reflect.StructField, reflect.Value] {
 	t := v.Type()
 	return func(yield func(reflect.StructField, reflect.Value) bool) {
 		for i := range t.NumField() {
@@ -417,7 +425,7 @@ func (g *Graph[T]) inScopeFields(v reflect.Value) iter.Seq2[reflect.StructField,
 	}
 }
 
-func (g *Graph[T]) assertNoCyclicDeps(t reflect.Type, visited types) {
+func (g *graph) assertNoCyclicDeps(t reflect.Type, visited types) {
 	if slices.Contains(visited, t) {
 		names := make([]string, len(visited)+1)
 		for i, t := range visited {

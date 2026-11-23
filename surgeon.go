@@ -41,11 +41,14 @@ var DiagnosticsMode bool
 //	surgeon.BuildGraph(server, PackagePrefixScope("example.com/package"))
 func BuildGraph[T any](instance T, scopes ...Scope) *Graph[T] {
 	result := &Graph[T]{
-		instance:     instance,
-		scopes:       scopes,
-		dependencies: newGraphDependencies(),
-		interfaces:   make(map[reflect.Type]struct{}),
-		values:       make(map[reflect.Type]graphValue),
+		graph: graph{
+			t:            reflect.TypeFor[T](),
+			scopes:       scopes,
+			dependencies: newGraphDependencies(),
+			interfaces:   make(map[reflect.Type]struct{}),
+		},
+		instance: instance,
+		values:   make(map[reflect.Type]graphValue),
 	}
 
 	v := reflect.ValueOf(result.instance)
