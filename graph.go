@@ -88,7 +88,10 @@ func (g *graph) buildTypeDependencies(
 		if v.IsZero() {
 			return types{type_}
 		}
-		fallthrough
+		e := v.Elem()
+		tmp := g.buildTypeDependencies(e, s, visitedTypes)
+		tmp.append(type_)
+		return tmp
 	case reflect.Pointer:
 		if v.IsZero() {
 			return s.nilPointer(v, visitedTypes)
