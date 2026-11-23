@@ -91,23 +91,7 @@ type initializePointerStrategy[T any] struct {
 func (i initializePointerStrategy[T]) nilPointer(v reflect.Value,
 	visitedTypes []reflect.Type,
 ) (types, subGraph) {
-	type_ := v.Type()
-	if existing, ok := i.graph.values[type_]; ok {
-		v.Set(existing.value)
-		i.graph.values[type_] = graphValue{v, false}
-	} else {
-		v.Set(reflect.New(type_.Elem()))
-	}
-
-	e := v.Elem()
-	tmp, subGraph := i.graph.buildTypeDependencies(e, i, visitedTypes)
-	tmp.append(type_)
-
-	if init, ok := v.Interface().(Initer); ok && !i.graph.values[type_].initialized {
-		init.Init()
-	}
-	i.graph.values[type_] = graphValue{v, true}
-	return tmp, subGraph
+	panic("No longer used")
 }
 
 type types []reflect.Type

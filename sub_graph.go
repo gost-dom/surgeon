@@ -51,7 +51,7 @@ func (c ctor) newInterfaceGraph(t reflect.Type, v reflect.Value) subGraph {
 	res := interfaceGraph{t: t}
 	if !v.IsZero() {
 		e := v.Elem()
-		_, res.sub = c.g.buildTypeDependencies(e, c.s, c.visitedTypes)
+		res.sub = c.g.buildTypeDependencies(e, c.s, c.visitedTypes)
 	}
 	return res
 }
@@ -68,7 +68,7 @@ func (c ctor) newPointerGraph(t reflect.Type, v reflect.Value) subGraph {
 		}
 	}
 	e := v.Elem()
-	_, res.sub = c.g.buildTypeDependencies(e, c.s, c.visitedTypes)
+	res.sub = c.g.buildTypeDependencies(e, c.s, c.visitedTypes)
 	if isZero {
 		if init, ok := v.Interface().(Initer); ok && !c.g.values[t].initialized {
 			init.Init()
@@ -100,7 +100,7 @@ func (c ctor) newStructGraph(t reflect.Type, v reflect.Value) subGraph {
 	res := structGraph{t: t}
 	typeDependencies := newGraphDependency()
 	for f, fieldValue := range c.g.inScopeFields(v) {
-		_, subGraph := c.g.buildTypeDependencies(
+		subGraph := c.g.buildTypeDependencies(
 			fieldValue,
 			c.s,
 			c.visitedTypes,

@@ -78,23 +78,23 @@ func (g *graph) buildTypeDependencies(
 	v reflect.Value,
 	s builderStrategy,
 	visitedTypes []reflect.Type,
-) (types, subGraph) {
+) subGraph {
 	type_ := v.Type()
 	g.assertNoCyclicDeps(type_, visitedTypes)
 	visitedTypes = append(visitedTypes, type_)
 	ctor := ctor{g: g, s: s, visitedTypes: visitedTypes}
 
-	var subGraph subGraph = emptyGraph{}
 	switch type_.Kind() {
 	case reflect.Interface:
 		g.registerInterface(type_)
-		subGraph = ctor.newInterfaceGraph(type_, v)
+		return ctor.newInterfaceGraph(type_, v)
 	case reflect.Pointer:
-		subGraph = ctor.newPointerGraph(type_, v)
+		return ctor.newPointerGraph(type_, v)
 	case reflect.Struct:
-		subGraph = ctor.newStructGraph(type_, v)
+		return ctor.newStructGraph(type_, v)
+	default:
+		return emptyGraph{}
 	}
-	return subGraph.types(), subGraph
 }
 
 func (g *Graph[T]) Instance() T {
