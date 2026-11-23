@@ -235,7 +235,7 @@ func allDepsOfNewInstance(t reflect.Type, instance any, scopes []Scope) (types, 
 // dependency tree. Panics if the replaced type isn't an interface.
 func Replace[V any, T any](a *Graph[T], instance V) *Graph[T] {
 	res := a.clone()
-	val := res.replace2(reflect.ValueOf(instance), reflect.TypeFor[V]())
+	val := res.replace(reflect.ValueOf(instance), reflect.TypeFor[V]())
 	res.instance = val.Interface().(T)
 	return res
 

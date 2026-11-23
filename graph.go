@@ -122,20 +122,7 @@ func (g *Graph[T]) cleanTypes(types []reflect.Type) (res bool) {
 	return
 }
 
-func (g *graph) setFieldDeps(t reflect.Type, deps types, field reflect.StructField) {
-	oldDeps := g.dependencies.get(t)
-	for k, v := range oldDeps.All() {
-		oldDeps.set(k, slices.DeleteFunc(
-			v,
-			func(x reflect.StructField) bool { return x.Name == field.Name },
-		))
-	}
-	for _, dep := range deps {
-		oldDeps.append(dep, field)
-	}
-}
-
-func (g *graph) replace2(
+func (g *graph) replace(
 	newValue reflect.Value,
 	type_ reflect.Type,
 ) reflect.Value {
@@ -150,33 +137,6 @@ func (g *graph) replace2(
 	}
 	g.subGraph = sg
 	return sg.value()
-}
-
-// replace rebuilds the parts of the graph in graphObj by replacing dependencies
-// of type t with the value newValue.
-//
-// Panics if the dependency doesn't exist in the graph. If this scenario is
-// detected on anything but the root, this is a bug in surgeon. isRoot is used
-// only to create a helpful error message, "It's not you, it's us!".
-func (g *graph) replace(
-	graphObj, newValue reflect.Value,
-	orgDeps graphDependencies,
-	type_ reflect.Type,
-	isRoot bool,
-	replacedDeps []reflect.Type,
-	stack []debugInfo,
-) (reflect.Value, types, types) {
-	newValueGraph := buildGraph(newValue.Interface(), type_, g.scopes...)
-	sg, modified := g.subGraph.replace(type_, newValueGraph.subGraph, false)
-	if !modified {
-		msg := fmt.Sprintf(
-			"surgeon: replacing type %s: no dependency in the graph",
-			printType(type_),
-		)
-		panic(msg)
-	}
-	g.subGraph = sg
-	return sg.value(), nil, nil
 }
 
 func (g *Graph[T]) clone() *Graph[T] {
@@ -216,20 +176,8 @@ func (g *Graph[T]) Inject(instance any) {
 		)
 	}
 	for _, i := range interfaces {
-		allDeps, depGraph := allDepsOfNewInstance(i, instance, g.scopes)
-		v, removedTypes, _ := g.replace(
-			reflect.ValueOf(g.instance),
-			reflect.ValueOf(instance),
-			g.dependencies.clone(),
-			i,
-			true,
-			allDeps,
-			nil,
-		)
-		for g.cleanTypes(removedTypes) {
-		}
-		mergeDeps(g, depGraph)
-		g.instance = v.Interface().(T)
+		g.replace(reflect.ValueOf(instance), i)
+		g.instance = g.subGraph.value().Interface().(T)
 	}
 }
 
