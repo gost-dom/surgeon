@@ -68,26 +68,37 @@ func (c ctor) newPointerGraph(t reflect.Type, v reflect.Value) subGraph {
 }
 
 type structGraph struct {
-	deps types
+	t      reflect.Type
+	fields []structFieldGraph
 }
 
-func (g structGraph) types() types { return g.deps }
+type structFieldGraph struct {
+	field    reflect.StructField
+	subGraph subGraph
+}
+
+func (g structGraph) types() types {
+	res := types{g.t}
+	for _, f := range g.fields {
+		res = append(res, f.subGraph.types()...)
+	}
+	return res
+}
 
 func (c ctor) newStructGraph(t reflect.Type, v reflect.Value) subGraph {
-	var res structGraph
+	res := structGraph{t: t}
 	typeDependencies := newGraphDependency()
 	for f, fieldValue := range c.g.inScopeFields(v) {
-		fieldDependencies, _ := c.g.buildTypeDependencies(
+		_, subGraph := c.g.buildTypeDependencies(
 			fieldValue,
 			c.s,
 			c.visitedTypes,
 		)
-		res.deps.append(fieldDependencies...)
-		for _, depType := range fieldDependencies {
+		res.fields = append(res.fields, structFieldGraph{f, subGraph})
+		for _, depType := range subGraph.types() {
 			typeDependencies.append(depType, f)
 		}
 	}
 	c.g.dependencies.set(t, typeDependencies)
-	res.deps.append(t)
 	return res
 }
