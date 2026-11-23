@@ -5,7 +5,8 @@ import (
 )
 
 var _ subGraph = structGraph{}
-var _ subGraph = interfaceGraph{}
+
+// var _ subGraph = interfaceGraph{}
 var _ subGraph = pointerGraph{}
 var _ subGraph = emptyGraph{}
 
@@ -29,18 +30,6 @@ func (g pointerGraph) types() types {
 	return append(g.sub.types(), g.t)
 }
 
-type interfaceGraph struct {
-	t   reflect.Type
-	sub subGraph
-}
-
-func (g interfaceGraph) types() types {
-	if g.sub == nil {
-		return types{g.t}
-	}
-	return append(g.sub.types(), g.t)
-}
-
 type ctor struct {
 	g            *graph
 	s            builderStrategy
@@ -48,7 +37,7 @@ type ctor struct {
 }
 
 func (c ctor) newInterfaceGraph(t reflect.Type, v reflect.Value) subGraph {
-	res := interfaceGraph{t: t}
+	res := pointerGraph{t: t}
 	if !v.IsZero() {
 		e := v.Elem()
 		res.sub = c.g.buildTypeDependencies(e, c.s, c.visitedTypes)
