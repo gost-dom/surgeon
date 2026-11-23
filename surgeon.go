@@ -47,9 +47,9 @@ func BuildGraph[T any](instance T, scopes ...Scope) *Graph[T] {
 			make(map[reflect.Type]struct{}),
 			scopes,
 			nil,
+			make(map[reflect.Type]graphValue),
 		},
 		instance: instance,
-		values:   make(map[reflect.Type]graphValue),
 	}
 
 	v := reflect.ValueOf(result.instance)

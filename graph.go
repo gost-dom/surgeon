@@ -32,14 +32,14 @@ type graph struct {
 	// want to add your root scope.
 	scopes   []Scope
 	subGraph subGraph
+	// values contains _canonical_ values for each type.
+	values map[reflect.Type]graphValue
 }
 
 // The Graph is the result of analysing a real object graph.
 type Graph[T any] struct {
 	graph
 	instance T
-	// values contains _canonical_ values for each type.
-	values map[reflect.Type]graphValue
 }
 
 func (g *graph) inScope(t reflect.Type) bool {
@@ -269,9 +269,9 @@ func (g *Graph[T]) clone() *Graph[T] {
 			maps.Clone(g.interfaces),
 			g.scopes,
 			nil,
+			maps.Clone(g.values),
 		},
 		g.instance,
-		maps.Clone(g.values),
 	}
 }
 
