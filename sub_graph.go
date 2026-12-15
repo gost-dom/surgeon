@@ -70,24 +70,28 @@ func (g interfaceGraph) value() reflect.Value { return g.v }
 
 func (g interfaceGraph) replace(
 	t reflect.Type,
-	v subGraph,
-	cv canonicalValues,
+	sg subGraph,
+	v canonicalValues,
 	_ bool,
 ) (subGraph, bool) {
-	if value, ok := cv[g.t]; ok {
+	if value, ok := v[g.t]; ok {
+		// Case 1: This type has been replaced already. Use same value and
+		// return that this subgraph was modified
 		g = value.subGraph.(interfaceGraph)
 		return g, true
 	}
-	var modified bool
 	if g.t == t {
-		g.sub = v
-		g.v = v.value()
-		return g, false
+		g.sub = sg
+		g.v = sg.value()
+		return g, true
 	}
 
-	g.sub, modified = g.sub.replace(t, v, cv, false)
-	g.v = g.sub.value().Convert(g.t)
-	cv[g.t] = canonicalValue{g}
+	replaced, modified := g.sub.replace(t, sg, v, false)
+	if modified {
+		g.sub = replaced
+		g.v = g.sub.value().Convert(g.t)
+		v[g.t] = canonicalValue{g}
+	}
 	return g, modified
 }
 
@@ -127,13 +131,13 @@ func (g pointerGraph) replace(
 ) (subGraph, bool) {
 	if value, ok := v[g.t]; ok {
 		g = value.subGraph.(pointerGraph)
-		return g, false
+		return g, true
 	}
 	if g.t == t {
 		g.v = sg.value()
 		g.sub = sg
 		v[g.t] = canonicalValue{g}
-		return g, false
+		return g, true
 	}
 	var modified bool
 	g.sub, modified = g.sub.replace(t, sg, v, embed)
@@ -220,12 +224,16 @@ func (g structFieldGraph) replace(
 	sg subGraph,
 	v canonicalValues,
 ) structFieldGraph {
+	var modified bool
 	if g.field.Type == t {
 		g.sub = sg
+		modified = true
 	} else {
-		g.sub, _ = g.sub.replace(t, sg, v, g.field.Anonymous)
+		g.sub, modified = g.sub.replace(t, sg, v, g.field.Anonymous)
 	}
-	objCopy.FieldByIndex(g.field.Index).Set(g.sub.value())
+	if modified {
+		objCopy.FieldByIndex(g.field.Index).Set(g.sub.value())
+	}
 	g.cacheTypes()
 	return g
 }
