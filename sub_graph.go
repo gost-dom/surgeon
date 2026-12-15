@@ -78,11 +78,15 @@ func (g interfaceGraph) replace(
 		return g, true
 	}
 	if g.t == t {
+		// Case 2: This type is the target of replace. Use the value of the new
+		// subgraph, and assume we were modified (client code provided a new value)
 		g.sub = sg
 		g.v = sg.value()
 		return g, true
 	}
 
+	// Try to inject into the implementer of the interface. If it indicates a
+	// modification, propagate it back.
 	replaced, modified := g.sub.replace(t, sg, v, false)
 	if modified {
 		g.sub = replaced
@@ -256,27 +260,33 @@ func (g structGraph) replace(
 		g.v = value
 		return g, true
 	}
-	var modified bool
-	res := g
-	res.fields = slices.Clone(res.fields)
-
-	objCopyPtr := reflect.New(g.t)
-	objCopy := reflect.Indirect(objCopyPtr)
-	objCopy.Set(g.v)
-	for _, i := range g.tps[t] {
-		f := res.fields[i]
-		res.fields[i] = f.replace(objCopy, t, sg, v)
-		modified = true
+	// Find indexes of the struct fields that have a dependency to the type we
+	fieldIndexes := g.tps[t]
+	if len(fieldIndexes) == 0 {
+		// This struct has no dependencies to the replaced type.
+		return g, false
 	}
-	res.v = objCopy
-	if modified && !embed {
-		if i, ok := objCopyPtr.Interface().(Initer); ok {
+
+	g.fields = slices.Clone(g.fields)
+
+	g.v = g.copyStruct()
+	for _, i := range g.tps[t] {
+		g.fields[i] = g.fields[i].replace(g.v, t, sg, v)
+	}
+	if !embed {
+		if i, ok := g.v.Addr().Interface().(Initer); ok {
 			i.Init()
 		}
 	}
-	res.cacheTypes()
-	v[g.t] = res.v
-	return res, modified
+	g.cacheTypes()
+	v[g.t] = g.v
+	return g, true
+}
+
+func (g structGraph) copyStruct() reflect.Value {
+	v := reflect.Indirect(reflect.New(g.t))
+	v.Set(g.v)
+	return v
 }
 
 func (c ctor) newStructGraph(t reflect.Type, v reflect.Value) subGraph {
