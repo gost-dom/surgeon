@@ -20,6 +20,7 @@ type graph struct {
 	// want to add your root scope.
 	scopes   []Scope
 	subGraph subGraph
+	v        []reflect.Value
 }
 
 // The Graph is the result of analysing a real object graph.
@@ -48,6 +49,11 @@ func (g *graph) inScope(t reflect.Type) bool {
 		}
 	}
 	return false
+}
+
+func (g *graph) Provide(v any) {
+	g.inject(v, false)
+	g.v = append(g.v, reflect.ValueOf(v))
 }
 
 // Builds the dependency graph, and potentially initializes objects.
@@ -94,6 +100,17 @@ func (g *graph) replace(
 ) reflect.Value {
 	v := make(canonicalValues)
 	newValueGraph := buildGraph(newValue.Interface(), type_, g.scopes...)
+
+	for intf := range newValueGraph.interfaces() {
+		fmt.Printf("Testing interface: %v\n", intf)
+		for _, v := range g.v {
+			fmt.Printf(" - Testing value: %v\n", v.Type())
+			if v.Type().AssignableTo(intf) {
+				fmt.Printf(" - - match")
+				newValueGraph.replace(v, intf)
+			}
+		}
+	}
 	sg, modified := g.subGraph.replace(type_, newValueGraph.subGraph, v, false)
 	if !modified {
 		msg := fmt.Sprintf(
@@ -112,6 +129,7 @@ func (g *Graph[T]) clone() *Graph[T] {
 			reflect.TypeFor[T](),
 			g.scopes,
 			g.subGraph,
+			slices.Clone(g.v),
 		},
 		g.instance,
 	}
@@ -123,6 +141,11 @@ func (g *Graph[T]) clone() *Graph[T] {
 // The intended use is building the object graph at application startup. When
 // replacing dependencies in testing, use Replace or ReplaceAll
 func (g *Graph[T]) Inject(instance any) {
+	g.inject(instance, true)
+	g.instance = g.subGraph.value().Interface().(T)
+}
+
+func (g *graph) inject(instance any, requireKnown bool) {
 	t := reflect.TypeOf(instance)
 	var interfaces []reflect.Type
 	for i := range g.interfaces() {
@@ -130,7 +153,7 @@ func (g *Graph[T]) Inject(instance any) {
 			interfaces = append(interfaces, i)
 		}
 	}
-	if len(interfaces) == 0 {
+	if len(interfaces) == 0 && requireKnown {
 		panic(
 			fmt.Sprintf(
 				"surgeon: Graph.Inject: Instance of type %s does not implement an interface in the dependency graph of %s (has this already been replaced in this graph?)",
@@ -142,7 +165,6 @@ func (g *Graph[T]) Inject(instance any) {
 	for _, i := range interfaces {
 		g.replace(reflect.ValueOf(instance), i)
 	}
-	g.instance = g.subGraph.value().Interface().(T)
 }
 
 // Replace replaces a single dependency of the graph, and returns a partial
