@@ -51,6 +51,10 @@ func (g *graph) inScope(t reflect.Type) bool {
 	return false
 }
 
+// Provide provides a dependency that can be used by a later dependency. This
+// differs from Inject which requires the value to match a dependency in the
+// graph. Also, anything injected with Inject will only be injected into
+// existing objects in the graph, not future object.
 func (g *graph) Provide(v any) {
 	g.inject(v, false)
 	g.v = append(g.v, reflect.ValueOf(v))
