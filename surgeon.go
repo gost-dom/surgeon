@@ -30,9 +30,9 @@ func buildGraph(instance any, t reflect.Type, scopes ...Scope) graph {
 		t,
 		scopes,
 		nil,
-		make(map[reflect.Type]graphValue),
 	}
-	subGraph := graph.buildTypeDependencies(t, reflect.ValueOf(instance), nil)
+	cv := make(map[reflect.Type]graphValue)
+	subGraph := graph.buildTypeDependencies(t, reflect.ValueOf(instance), cv, nil)
 	graph.subGraph = subGraph
 	return graph
 }

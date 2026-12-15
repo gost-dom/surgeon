@@ -48,11 +48,15 @@ type interfaceGraph struct {
 	sub subGraph
 }
 
-func (c ctor) newInterfaceGraph(t reflect.Type, v reflect.Value) subGraph {
+func (c ctor) newInterfaceGraph(
+	t reflect.Type,
+	cv map[reflect.Type]graphValue,
+	v reflect.Value,
+) subGraph {
 	res := interfaceGraph{t: t, v: v}
 	if !v.IsZero() {
 		e := v.Elem()
-		res.sub = c.g.buildTypeDependencies(e.Type(), e, c.visitedTypes)
+		res.sub = c.g.buildTypeDependencies(e.Type(), e, cv, c.visitedTypes)
 	}
 	return res
 }
@@ -156,24 +160,28 @@ type ctor struct {
 	visitedTypes []reflect.Type
 }
 
-func (c ctor) newPointerGraph(t reflect.Type, v reflect.Value) subGraph {
+func (c ctor) newPointerGraph(
+	t reflect.Type,
+	cv map[reflect.Type]graphValue,
+	v reflect.Value,
+) subGraph {
 	res := pointerGraph{t: t, v: v}
 	isZero := v.IsZero()
 	if isZero {
-		if existing, ok := c.g.values[t]; ok {
+		if existing, ok := cv[t]; ok {
 			v.Set(existing.value)
-			c.g.values[t] = graphValue{v, false}
+			cv[t] = graphValue{v, false}
 		} else {
 			v.Set(reflect.New(t.Elem()))
 		}
 	}
 	e := v.Elem()
-	res.sub = c.g.buildTypeDependencies(e.Type(), e, c.visitedTypes)
+	res.sub = c.g.buildTypeDependencies(e.Type(), e, cv, c.visitedTypes)
 	if isZero {
-		if init, ok := v.Interface().(Initer); ok && !c.g.values[t].initialized {
+		if init, ok := v.Interface().(Initer); ok && !cv[t].initialized {
 			init.Init()
 		}
-		c.g.values[t] = graphValue{v, true}
+		cv[t] = graphValue{v, true}
 	}
 	return res
 }
@@ -271,7 +279,6 @@ func (g structGraph) replace(
 	}
 
 	g.fields = slices.Clone(g.fields)
-
 	g.v = g.copyStruct()
 	for _, i := range g.tps[t] {
 		g.fields[i] = g.fields[i].replace(g.v, t, sg, v)
@@ -292,11 +299,15 @@ func (g structGraph) copyStruct() reflect.Value {
 	return v
 }
 
-func (c ctor) newStructGraph(t reflect.Type, v reflect.Value) subGraph {
+func (c ctor) newStructGraph(
+	t reflect.Type,
+	cv map[reflect.Type]graphValue,
+	v reflect.Value,
+) subGraph {
 	res := structGraph{t: t, v: v}
 	for f, fieldValue := range c.g.inScopeFields(v) {
 		subGraph := c.g.buildTypeDependencies(
-			fieldValue.Type(), fieldValue,
+			fieldValue.Type(), fieldValue, cv,
 			c.visitedTypes,
 		)
 		sf := structFieldGraph{t: t, field: f, sub: subGraph}

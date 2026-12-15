@@ -4,7 +4,6 @@ import (
 	"errors"
 	"fmt"
 	"iter"
-	"maps"
 	"reflect"
 	"slices"
 	"strings"
@@ -21,8 +20,6 @@ type graph struct {
 	// want to add your root scope.
 	scopes   []Scope
 	subGraph subGraph
-	// values contains _canonical_ values for each type.
-	values map[reflect.Type]graphValue
 }
 
 // The Graph is the result of analysing a real object graph.
@@ -64,6 +61,7 @@ func (g *graph) inScope(t reflect.Type) bool {
 func (g *graph) buildTypeDependencies(
 	t reflect.Type,
 	v reflect.Value,
+	cv map[reflect.Type]graphValue,
 	visitedTypes []reflect.Type,
 ) subGraph {
 	// type_ := v.Type()
@@ -76,11 +74,11 @@ func (g *graph) buildTypeDependencies(
 		if t != v.Type() {
 			v = v.Convert(t)
 		}
-		return ctor.newInterfaceGraph(t, v)
+		return ctor.newInterfaceGraph(t, cv, v)
 	case reflect.Pointer:
-		return ctor.newPointerGraph(t, v)
+		return ctor.newPointerGraph(t, cv, v)
 	case reflect.Struct:
-		return ctor.newStructGraph(t, v)
+		return ctor.newStructGraph(t, cv, v)
 	default:
 		return emptyGraph{}
 	}
@@ -114,7 +112,6 @@ func (g *Graph[T]) clone() *Graph[T] {
 			reflect.TypeFor[T](),
 			g.scopes,
 			g.subGraph,
-			maps.Clone(g.values),
 		},
 		g.instance,
 	}
