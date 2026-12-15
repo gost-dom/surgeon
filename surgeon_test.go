@@ -539,6 +539,18 @@ func TestReplacingDependencyOfSharedPointerKeepsPointersIdentical(t *testing.T) 
 		"Pointers are identical after replacing a dependency")
 }
 
+func TestAddingCanonicalImplementation(t *testing.T) {
+	root := RootWithMultipleDepsToAer{}
+	g := surgeon.BuildGraph(&root)
+
+	g.Provide(&RealA{})
+	g.Inject(RealB{})
+	instance := g.Instance()
+	a1 := instance.Aer.(*RealA)
+	a2 := instance.Ber.(RealB).Aer.(*RealA)
+	assert.Equal(t, a1, a2)
+}
+
 type HierarchicalInitializable struct {
 	Nested      *Initializable
 	Initialized bool
