@@ -94,8 +94,9 @@ func (g *graph) replace(
 	newValue reflect.Value,
 	type_ reflect.Type,
 ) reflect.Value {
+	v := make(canonicalValues)
 	newValueGraph := buildGraph(newValue.Interface(), type_, g.scopes...)
-	sg, modified := g.subGraph.replace(type_, newValueGraph.subGraph, false)
+	sg, modified := g.subGraph.replace(type_, newValueGraph.subGraph, v, false)
 	if !modified {
 		msg := fmt.Sprintf(
 			"surgeon: replacing type %s: no dependency in the graph",
@@ -143,8 +144,8 @@ func (g *Graph[T]) Inject(instance any) {
 	}
 	for _, i := range interfaces {
 		g.replace(reflect.ValueOf(instance), i)
-		g.instance = g.subGraph.value().Interface().(T)
 	}
+	g.instance = g.subGraph.value().Interface().(T)
 }
 
 // Replace replaces a single dependency of the graph, and returns a partial

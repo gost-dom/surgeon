@@ -525,6 +525,20 @@ func TestPointerValues(t *testing.T) {
 	})
 }
 
+func TestReplacingDependencyOfSharedPointerKeepsPointersIdentical(t *testing.T) {
+	root := &PointerToMultipleIdenticalPointers{}
+	g := surgeon.BuildGraph(root)
+	assert.Same(t, root.First, root.Second, "Pointers are identical before replacing")
+
+	g = surgeon.Replace[Aer](g, RealA{})
+	instance := g.Instance()
+
+	assert.Equal(t, "B says: Real A", instance.First.B())
+	assert.Equal(t, "B says: Real A", instance.Second.B())
+	assert.Same(t, instance.First, instance.Second,
+		"Pointers are identical after replacing a dependency")
+}
+
 type HierarchicalInitializable struct {
 	Nested      *Initializable
 	Initialized bool

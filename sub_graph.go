@@ -6,6 +6,8 @@ import (
 	"slices"
 )
 
+type canonicalValues map[reflect.Type]reflect.Value
+
 var _ subGraph = structGraph{}
 var _ subGraph = pointerGraph{}
 var _ subGraph = interfaceGraph{}
@@ -13,7 +15,7 @@ var _ subGraph = emptyGraph{}
 
 type subGraph interface {
 	types() types
-	replace(t reflect.Type, g subGraph, embed bool) (subGraph, bool)
+	replace(t reflect.Type, g subGraph, v canonicalValues, embed bool) (subGraph, bool)
 	value() reflect.Value
 	interfaces() typeset
 }
@@ -31,6 +33,7 @@ func (g emptyGraph) value() reflect.Value { return g.v }
 func (g emptyGraph) replace(
 	_ reflect.Type,
 	sg subGraph,
+	_ canonicalValues,
 	_ bool,
 ) (subGraph, bool) {
 	return sg, false
@@ -62,7 +65,16 @@ func (g interfaceGraph) interfaces() typeset {
 func (g interfaceGraph) String() string       { return "interfaceGraph " + printType(g.t) }
 func (g interfaceGraph) value() reflect.Value { return g.v }
 
-func (g interfaceGraph) replace(t reflect.Type, v subGraph, _ bool) (subGraph, bool) {
+func (g interfaceGraph) replace(
+	t reflect.Type,
+	v subGraph,
+	cv canonicalValues,
+	_ bool,
+) (subGraph, bool) {
+	if value, ok := cv[g.t]; ok {
+		g.v = value
+		return g, true
+	}
 	var modified bool
 	if g.t == t {
 		g.sub = v
@@ -70,8 +82,9 @@ func (g interfaceGraph) replace(t reflect.Type, v subGraph, _ bool) (subGraph, b
 		return g, false
 	}
 
-	g.sub, modified = g.sub.replace(t, v, false)
+	g.sub, modified = g.sub.replace(t, v, cv, false)
 	g.v = g.sub.value().Convert(g.t)
+	cv[g.t] = g.v
 	return g, modified
 }
 
@@ -103,15 +116,26 @@ func (g pointerGraph) types() types {
 	return append(g.sub.types(), g.t)
 }
 
-func (g pointerGraph) replace(t reflect.Type, sg subGraph, embed bool) (subGraph, bool) {
+func (g pointerGraph) replace(
+	t reflect.Type,
+	sg subGraph,
+	v canonicalValues,
+	embed bool,
+) (subGraph, bool) {
+	if value, ok := v[g.t]; ok {
+		g.v = value
+		return g, false
+	}
 	if g.t == t {
 		g.v = sg.value()
 		g.sub = sg
+		v[g.t] = g.v
 		return g, false
 	}
 	var modified bool
-	g.sub, modified = g.sub.replace(t, sg, embed)
+	g.sub, modified = g.sub.replace(t, sg, v, embed)
 	g.v = reflect.New(g.t.Elem())
+	v[g.t] = g.v
 	reflect.Indirect(g.v).Set(g.sub.value())
 	return g, modified
 }
@@ -191,11 +215,12 @@ func (g structFieldGraph) replace(
 	objCopy reflect.Value,
 	t reflect.Type,
 	sg subGraph,
+	v canonicalValues,
 ) structFieldGraph {
 	if g.field.Type == t {
 		g.sub = sg
 	} else {
-		g.sub, _ = g.sub.replace(t, sg, g.field.Anonymous)
+		g.sub, _ = g.sub.replace(t, sg, v, g.field.Anonymous)
 	}
 	objCopy.FieldByIndex(g.field.Index).Set(g.sub.value())
 	g.cacheTypes()
@@ -213,7 +238,16 @@ func (g structGraph) types() types {
 	return res
 }
 
-func (g structGraph) replace(t reflect.Type, v subGraph, embed bool) (subGraph, bool) {
+func (g structGraph) replace(
+	t reflect.Type,
+	sg subGraph,
+	v canonicalValues,
+	embed bool,
+) (subGraph, bool) {
+	if value, ok := v[g.t]; ok {
+		g.v = value
+		return g, true
+	}
 	var modified bool
 	res := g
 	res.fields = slices.Clone(res.fields)
@@ -223,7 +257,7 @@ func (g structGraph) replace(t reflect.Type, v subGraph, embed bool) (subGraph, 
 	objCopy.Set(g.v)
 	for _, i := range g.tps[t] {
 		f := res.fields[i]
-		res.fields[i] = f.replace(objCopy, t, v)
+		res.fields[i] = f.replace(objCopy, t, sg, v)
 		modified = true
 	}
 	res.v = objCopy
@@ -233,6 +267,7 @@ func (g structGraph) replace(t reflect.Type, v subGraph, embed bool) (subGraph, 
 		}
 	}
 	res.cacheTypes()
+	v[g.t] = res.v
 	return res, modified
 }
 
