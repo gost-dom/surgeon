@@ -170,6 +170,12 @@ func ReplaceAll[T any](a *Graph[T], instance any) (res *Graph[T]) {
 	return res
 }
 
+func Provide[T any](a *Graph[T], instance any) *Graph[T] {
+	res := a.clone()
+	res.Provide(instance)
+	return res
+}
+
 type IncompleteGraphError struct {
 	str reflect.Type
 	f   reflect.StructField

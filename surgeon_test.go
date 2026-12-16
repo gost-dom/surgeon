@@ -591,6 +591,14 @@ func TestProvidedTypesAreInjectedToProvidedTypes(t *testing.T) {
 		g.Provide(&RealA{})
 		assert.Equal(t, "Cer greets from: B says: Real A", g.Instance().Cer.C())
 	}
+	{
+		root := RootWithThreeLevelsOfAbstraction{}
+		g := surgeon.BuildGraph(&root)
+		g = surgeon.Provide(g, &RealB{})
+		g = surgeon.Provide(g, &RealA{})
+		g = surgeon.Provide(g, &CerWithBer{})
+		assert.Equal(t, "Cer greets from: B says: Real A", g.Instance().Cer.C())
+	}
 }
 
 type HierarchicalInitializable struct {
