@@ -14,7 +14,7 @@ type canonicalValues map[reflect.Type]canonicalValue
 var _ subGraph = structGraph{}
 var _ subGraph = pointerGraph{}
 var _ subGraph = interfaceGraph{}
-var _ subGraph = emptyGraph{}
+var _ subGraph = simpleGraph{}
 
 type subGraph interface {
 	type_() reflect.Type
@@ -24,23 +24,25 @@ type subGraph interface {
 	interfaces() typeset
 }
 
-type emptyGraph struct {
-	v reflect.Value
+// simpleGraph represents the graph of values that are are not subject to
+// replacement.
+type simpleGraph struct {
 	t reflect.Type
+	v reflect.Value
 }
 
-func (g emptyGraph) type_() reflect.Type  { return g.t }
-func (g emptyGraph) types() types         { return types{g.t} }
-func (g emptyGraph) interfaces() typeset  { return nil }
-func (g emptyGraph) String() string       { return "empty" }
-func (g emptyGraph) value() reflect.Value { return g.v }
+func (g simpleGraph) type_() reflect.Type  { return g.t }
+func (g simpleGraph) types() types         { return types{g.t} }
+func (g simpleGraph) interfaces() typeset  { return nil }
+func (g simpleGraph) String() string       { return "simpleGraph: " + printType(g.t) }
+func (g simpleGraph) value() reflect.Value { return g.v }
 
-func (g emptyGraph) replace(
+func (g simpleGraph) replace(
 	sg subGraph,
 	_ canonicalValues,
 	_ bool,
 ) (subGraph, bool) {
-	return sg, false
+	return g, false
 }
 
 type interfaceGraph struct {

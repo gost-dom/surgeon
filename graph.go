@@ -80,7 +80,6 @@ func (g *graph) buildTypeDependencies(
 	cv map[reflect.Type]graphValue,
 	visitedTypes []reflect.Type,
 ) subGraph {
-	// type_ := v.Type()
 	assertNoCyclicDeps(t, visitedTypes)
 	visitedTypes = append(visitedTypes, t)
 	ctor := ctor{g: g, visitedTypes: visitedTypes}
@@ -96,7 +95,7 @@ func (g *graph) buildTypeDependencies(
 	case reflect.Struct:
 		return ctor.newStructGraph(t, cv, v)
 	default:
-		return emptyGraph{}
+		return simpleGraph{t, v}
 	}
 }
 
