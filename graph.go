@@ -58,14 +58,13 @@ func (g *graph) inScope(t reflect.Type) bool {
 func (g *Graph[T]) Provide(v any) {
 	g.inject(v, false)
 	sg := buildGraph(v, reflect.TypeOf(v), g.scopes...)
-	t := sg.t
 	fmt.Printf("Provide: %T\n", v)
 	for i, provided := range g.v {
 		knownValue := provided.value()
 		fmt.Printf(" - Iterating: %T\n", knownValue)
 		cv := make(canonicalValues)
 		sg.inject(provided.value().Interface(), false)
-		g.v[i], _ = provided.replace(t, sg.subGraph, cv, false)
+		g.v[i], _ = provided.replace(sg.subGraph, cv, false)
 	}
 	g.v = append(g.v, sg.subGraph)
 }
@@ -127,7 +126,7 @@ func (g *graph) replace(
 			}
 		}
 	}
-	sg, modified := g.subGraph.replace(type_, newValueGraph.subGraph, v, false)
+	sg, modified := g.subGraph.replace(newValueGraph.subGraph, v, false)
 	if !modified {
 		msg := fmt.Sprintf(
 			"surgeon: replacing type %s: no dependency in the graph",

@@ -17,8 +17,9 @@ var _ subGraph = interfaceGraph{}
 var _ subGraph = emptyGraph{}
 
 type subGraph interface {
+	type_() reflect.Type
 	types() types
-	replace(t reflect.Type, g subGraph, v canonicalValues, embed bool) (subGraph, bool)
+	replace(g subGraph, v canonicalValues, embed bool) (subGraph, bool)
 	value() reflect.Value
 	interfaces() typeset
 }
@@ -28,13 +29,13 @@ type emptyGraph struct {
 	t reflect.Type
 }
 
+func (g emptyGraph) type_() reflect.Type  { return g.t }
 func (g emptyGraph) types() types         { return types{g.t} }
 func (g emptyGraph) interfaces() typeset  { return nil }
 func (g emptyGraph) String() string       { return "empty" }
 func (g emptyGraph) value() reflect.Value { return g.v }
 
 func (g emptyGraph) replace(
-	_ reflect.Type,
 	sg subGraph,
 	_ canonicalValues,
 	_ bool,
@@ -61,6 +62,7 @@ func (c ctor) newInterfaceGraph(
 	return res
 }
 
+func (g interfaceGraph) type_() reflect.Type { return g.t }
 func (g interfaceGraph) interfaces() typeset {
 	res := typeset{g.t: struct{}{}}
 	if g.sub != nil {
@@ -73,7 +75,6 @@ func (g interfaceGraph) String() string       { return "interfaceGraph " + print
 func (g interfaceGraph) value() reflect.Value { return g.v }
 
 func (g interfaceGraph) replace(
-	t reflect.Type,
 	sg subGraph,
 	v canonicalValues,
 	_ bool,
@@ -84,7 +85,7 @@ func (g interfaceGraph) replace(
 		g = value.subGraph.(interfaceGraph)
 		return g, true
 	}
-	if g.t == t {
+	if g.t == sg.type_() {
 		// Case 2: This type is the target of replace. Use the value of the new
 		// subgraph, and assume we were modified (client code provided a new value)
 		g.sub = sg
@@ -94,7 +95,7 @@ func (g interfaceGraph) replace(
 
 	// Try to inject into the implementer of the interface. If it indicates a
 	// modification, propagate it back.
-	replaced, modified := g.sub.replace(t, sg, v, false)
+	replaced, modified := g.sub.replace(sg, v, false)
 	if modified {
 		g.sub = replaced
 		g.v = g.sub.value().Convert(g.t)
@@ -116,6 +117,7 @@ type pointerGraph struct {
 	sub subGraph
 }
 
+func (g pointerGraph) type_() reflect.Type { return g.t }
 func (g pointerGraph) interfaces() typeset { return g.sub.interfaces() }
 
 func (g pointerGraph) String() string { return "pointerGraph " + printType(g.t) }
@@ -132,7 +134,6 @@ func (g pointerGraph) types() types {
 }
 
 func (g pointerGraph) replace(
-	t reflect.Type,
 	sg subGraph,
 	v canonicalValues,
 	embed bool,
@@ -141,14 +142,14 @@ func (g pointerGraph) replace(
 		g = value.subGraph.(pointerGraph)
 		return g, true
 	}
-	if g.t == t {
+	if g.t == sg.type_() {
 		g.v = sg.value()
 		g.sub = sg
 		v[g.t] = canonicalValue{g}
 		return g, true
 	}
 	var modified bool
-	g.sub, modified = g.sub.replace(t, sg, v, embed)
+	g.sub, modified = g.sub.replace(sg, v, embed)
 	g.v = reflect.New(g.t.Elem())
 	v[g.t] = canonicalValue{g}
 	reflect.Indirect(g.v).Set(g.sub.value())
@@ -193,6 +194,8 @@ type structGraph struct {
 	intfs  typeset
 	tps    map[reflect.Type][]int
 }
+
+func (g structGraph) type_() reflect.Type { return g.t }
 
 func (g *structGraph) cacheTypes() {
 	g.intfs = make(typeset)
@@ -241,7 +244,7 @@ func (g structFieldGraph) replace(
 		g.sub = sg
 		modified = true
 	} else {
-		g.sub, modified = g.sub.replace(t, sg, v, g.field.Anonymous)
+		g.sub, modified = g.sub.replace(sg, v, g.field.Anonymous)
 	}
 	if modified {
 		objCopy.FieldByIndex(g.field.Index).Set(g.sub.value())
@@ -262,7 +265,6 @@ func (g structGraph) types() types {
 }
 
 func (g structGraph) replace(
-	t reflect.Type,
 	sg subGraph,
 	v canonicalValues,
 	embed bool,
@@ -272,6 +274,7 @@ func (g structGraph) replace(
 		return g, true
 	}
 	// Find indexes of the struct fields that have a dependency to the type we
+	t := sg.type_()
 	fieldIndexes := g.tps[t]
 	if len(fieldIndexes) == 0 {
 		// This struct has no dependencies to the replaced type.
