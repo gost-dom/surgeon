@@ -540,15 +540,26 @@ func TestReplacingDependencyOfSharedPointerKeepsPointersIdentical(t *testing.T) 
 }
 
 func TestAddingCanonicalImplementation(t *testing.T) {
-	root := RootWithMultipleDepsToAer{}
-	g := surgeon.BuildGraph(&root)
-
-	g.Provide(&RealA{})
-	g.Inject(RealB{})
-	instance := g.Instance()
-	a1 := instance.Aer.(*RealA)
-	a2 := instance.Ber.(RealB).Aer.(*RealA)
-	assert.Equal(t, a1, a2)
+	{
+		root := RootWithMultipleDepsToAer{}
+		g := surgeon.BuildGraph(&root)
+		g.Provide(&RealA{})
+		g.Inject(RealB{})
+		instance := g.Instance()
+		a1 := instance.Aer.(*RealA)
+		a2 := instance.Ber.(RealB).Aer.(*RealA)
+		assert.Equal(t, a1, a2)
+	}
+	{
+		root := RootWithMultipleDepsToAer{}
+		g := surgeon.BuildGraph(&root)
+		g.Inject(RealB{})
+		g.Provide(&RealA{})
+		instance := g.Instance()
+		a1 := instance.Aer.(*RealA)
+		a2 := instance.Ber.(RealB).Aer.(*RealA)
+		assert.Equal(t, a1, a2)
+	}
 }
 
 type HierarchicalInitializable struct {

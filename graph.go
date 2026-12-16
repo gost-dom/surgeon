@@ -55,7 +55,7 @@ func (g *graph) inScope(t reflect.Type) bool {
 // differs from Inject which requires the value to match a dependency in the
 // graph. Also, anything injected with Inject will only be injected into
 // existing objects in the graph, not future object.
-func (g *graph) Provide(v any) {
+func (g *Graph[T]) Provide(v any) {
 	g.inject(v, false)
 	g.v = append(g.v, reflect.ValueOf(v))
 }
@@ -146,6 +146,11 @@ func (g *Graph[T]) clone() *Graph[T] {
 // replacing dependencies in testing, use Replace or ReplaceAll
 func (g *Graph[T]) Inject(instance any) {
 	g.inject(instance, true)
+	g.instance = g.subGraph.value().Interface().(T)
+}
+
+func (g *Graph[T]) inject(instance any, requireKnown bool) {
+	g.graph.inject(instance, requireKnown)
 	g.instance = g.subGraph.value().Interface().(T)
 }
 
