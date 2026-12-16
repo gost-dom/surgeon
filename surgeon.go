@@ -25,7 +25,7 @@ func (s PackagePrefixScope) InScope(t reflect.Type) bool {
 // debug output.
 var DiagnosticsMode bool
 
-func buildGraph(instance any, t reflect.Type, scopes ...Scope) graph {
+func buildGraph(instance any, t reflect.Type, scopes []Scope) graph {
 	graph := graph{
 		t,
 		scopes,
@@ -53,7 +53,7 @@ func buildGraph(instance any, t reflect.Type, scopes ...Scope) graph {
 //	surgeon.BuildGraph(server, PackagePrefixScope("example.com/package"))
 func BuildGraph[T any](instance T, scopes ...Scope) *Graph[T] {
 	result := &Graph[T]{
-		graph:    buildGraph(instance, reflect.TypeFor[T](), scopes...),
+		graph:    buildGraph(instance, reflect.TypeFor[T](), scopes),
 		instance: instance,
 	}
 

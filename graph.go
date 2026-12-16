@@ -57,7 +57,7 @@ func (g *graph) inScope(t reflect.Type) bool {
 // existing objects in the graph, not future object.
 func (g *Graph[T]) Provide(v any) {
 	g.inject(v, false)
-	sg := buildGraph(v, reflect.TypeOf(v), g.scopes...)
+	sg := buildGraph(v, reflect.TypeOf(v), g.scopes)
 	fmt.Printf("Provide: %T\n", v)
 	for i, provided := range g.v {
 		knownValue := provided.value()
@@ -112,7 +112,7 @@ func (g *graph) replace(
 	type_ reflect.Type,
 ) reflect.Value {
 	v := make(canonicalValues)
-	newValueGraph := buildGraph(newValue.Interface(), type_, g.scopes...)
+	newValueGraph := buildGraph(newValue.Interface(), type_, g.scopes)
 
 	for intf := range newValueGraph.interfaces() {
 		fmt.Printf("Testing interface: %v\n", intf)
