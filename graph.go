@@ -58,10 +58,7 @@ func (g *graph) inScope(t reflect.Type) bool {
 func (g *Graph[T]) Provide(v any) {
 	g.inject(v, false)
 	sg := buildGraph(v, reflect.TypeOf(v), g.scopes)
-	fmt.Printf("Provide: %T\n", v)
 	for i, provided := range g.v {
-		knownValue := provided.value()
-		fmt.Printf(" - Iterating: %T\n", knownValue)
 		cv := make(canonicalValues)
 		sg.inject(provided.value().Interface(), false)
 		g.v[i], _ = provided.replace(sg.subGraph, cv, false)
@@ -107,26 +104,10 @@ func (g *Graph[T]) Instance() T {
 	return g.instance
 }
 
-func (g *graph) replace(
-	newValue reflect.Value,
-	type_ reflect.Type,
+func (g *graph) replace(newValue reflect.Value, type_ reflect.Type,
 ) reflect.Value {
-	cv := make(canonicalValues)
 	newValueGraph := buildGraph(newValue.Interface(), type_, g.scopes)
-
-	for intf := range newValueGraph.interfaces() {
-		fmt.Printf("Testing interface: %v\n", intf)
-		for _, v := range g.v {
-			newValue := v.value()
-			newValueType := newValue.Type()
-			fmt.Printf(" - Testing value: %v\n", newValueType)
-			if newValueType.AssignableTo(intf) {
-				fmt.Printf(" - - match")
-				newValueGraph.replace(v.value(), intf)
-			}
-		}
-	}
-	sg, modified := g.subGraph.replace(newValueGraph.subGraph, cv, false)
+	val, modified := g.new_replace(newValueGraph.subGraph)
 	if !modified {
 		msg := fmt.Sprintf(
 			"surgeon: replacing type %s: no dependency in the graph",
@@ -134,8 +115,37 @@ func (g *graph) replace(
 		)
 		panic(msg)
 	}
+	return val
+}
+
+func (g *graph) new_replace(newGraph subGraph) (reflect.Value, bool) {
+	cv := make(canonicalValues)
+
+	for intf := range newGraph.interfaces() {
+		for _, v := range g.v {
+			if newSG, ok := convertTo(v, intf); ok {
+				newGraph, _ = newGraph.replace(newSG, cv, false)
+			}
+		}
+	}
+	sg, modified := g.subGraph.replace(newGraph, cv, false)
 	g.subGraph = sg
-	return sg.value()
+	return sg.value(), modified
+}
+
+func convertTo(sg subGraph, t reflect.Type) (subGraph, bool) {
+	sgt := sg.type_()
+	if sgt == t {
+		return sg, true
+	}
+	if !sgt.AssignableTo(t) {
+		return nil, false
+	}
+	if t.Kind() == reflect.Interface {
+		return interfaceGraph{t: t, v: sg.value().Convert(t), sub: sg}, true
+	} else {
+		return nil, false
+	}
 }
 
 func (g *Graph[T]) clone() *Graph[T] {
@@ -167,13 +177,16 @@ func (g *Graph[T]) inject(instance any, requireKnown bool) {
 
 func (g *graph) inject(instance any, requireKnown bool) {
 	t := reflect.TypeOf(instance)
-	var interfaces []reflect.Type
+	sg := buildGraph(instance, t, g.scopes).subGraph
+	var modified bool
 	for i := range g.interfaces() {
-		if t.AssignableTo(i) {
-			interfaces = append(interfaces, i)
+		if newSG, ok := convertTo(sg, i); ok {
+			_, ok := g.new_replace(newSG)
+			modified = modified || ok
 		}
 	}
-	if len(interfaces) == 0 && requireKnown {
+	if requireKnown && !modified {
+		t := sg.type_()
 		panic(
 			fmt.Sprintf(
 				"surgeon: Graph.Inject: Instance of type %s does not implement an interface in the dependency graph of %s (has this already been replaced in this graph?)",
@@ -181,9 +194,6 @@ func (g *graph) inject(instance any, requireKnown bool) {
 				printType(g.t),
 			),
 		)
-	}
-	for _, i := range interfaces {
-		g.replace(reflect.ValueOf(instance), i)
 	}
 }
 
