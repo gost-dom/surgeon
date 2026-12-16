@@ -20,7 +20,7 @@ type graph struct {
 	// want to add your root scope.
 	scopes   []Scope
 	subGraph subGraph
-	v        []reflect.Value
+	v        []subGraph
 }
 
 // The Graph is the result of analysing a real object graph.
@@ -57,7 +57,17 @@ func (g *graph) inScope(t reflect.Type) bool {
 // existing objects in the graph, not future object.
 func (g *Graph[T]) Provide(v any) {
 	g.inject(v, false)
-	g.v = append(g.v, reflect.ValueOf(v))
+	sg := buildGraph(v, reflect.TypeOf(v), g.scopes...)
+	t := sg.t
+	fmt.Printf("Provide: %T\n", v)
+	for i, provided := range g.v {
+		knownValue := provided.value()
+		fmt.Printf(" - Iterating: %T\n", knownValue)
+		cv := make(canonicalValues)
+		sg.inject(provided.value().Interface(), false)
+		g.v[i], _ = provided.replace(t, sg.subGraph, cv, false)
+	}
+	g.v = append(g.v, sg.subGraph)
 }
 
 // Builds the dependency graph, and potentially initializes objects.
@@ -108,10 +118,12 @@ func (g *graph) replace(
 	for intf := range newValueGraph.interfaces() {
 		fmt.Printf("Testing interface: %v\n", intf)
 		for _, v := range g.v {
-			fmt.Printf(" - Testing value: %v\n", v.Type())
-			if v.Type().AssignableTo(intf) {
+			newValue := v.value()
+			newValueType := newValue.Type()
+			fmt.Printf(" - Testing value: %v\n", newValueType)
+			if newValueType.AssignableTo(intf) {
 				fmt.Printf(" - - match")
-				newValueGraph.replace(v, intf)
+				newValueGraph.replace(v.value(), intf)
 			}
 		}
 	}

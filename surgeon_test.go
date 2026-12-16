@@ -231,6 +231,18 @@ func (c RealC) C() string {
 	return "Real C"
 }
 
+type CerWithBer struct {
+	Ber Ber
+}
+
+func (c CerWithBer) C() string {
+	return fmt.Sprintf("Cer greets from: %s", c.Ber.B())
+}
+
+type RootWithThreeLevelsOfAbstraction struct {
+	Cer Cer
+}
+
 type FakeAandB struct{}
 
 func (FakeAandB) A() string { return "FakeAandB.A" }
@@ -560,6 +572,15 @@ func TestAddingCanonicalImplementation(t *testing.T) {
 		a2 := instance.Ber.(RealB).Aer.(*RealA)
 		assert.Equal(t, a1, a2)
 	}
+}
+
+func TestProvidedTypesAreInjectedToProvidedTypes(t *testing.T) {
+	root := RootWithThreeLevelsOfAbstraction{}
+	g := surgeon.BuildGraph(&root)
+	g.Provide(&RealA{})
+	g.Provide(&RealB{})
+	g.Provide(&CerWithBer{})
+	assert.Equal(t, "Cer greets from: B says: Real A", g.Instance().Cer.C())
 }
 
 type HierarchicalInitializable struct {
