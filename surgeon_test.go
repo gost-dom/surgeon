@@ -575,12 +575,22 @@ func TestAddingCanonicalImplementation(t *testing.T) {
 }
 
 func TestProvidedTypesAreInjectedToProvidedTypes(t *testing.T) {
-	root := RootWithThreeLevelsOfAbstraction{}
-	g := surgeon.BuildGraph(&root)
-	g.Provide(&RealA{})
-	g.Provide(&RealB{})
-	g.Provide(&CerWithBer{})
-	assert.Equal(t, "Cer greets from: B says: Real A", g.Instance().Cer.C())
+	{
+		root := RootWithThreeLevelsOfAbstraction{}
+		g := surgeon.BuildGraph(&root)
+		g.Provide(&RealA{})
+		g.Provide(&RealB{})
+		g.Provide(&CerWithBer{})
+		assert.Equal(t, "Cer greets from: B says: Real A", g.Instance().Cer.C())
+	}
+	{
+		root := RootWithThreeLevelsOfAbstraction{}
+		g := surgeon.BuildGraph(&root)
+		g.Provide(&CerWithBer{})
+		g.Provide(&RealB{})
+		g.Provide(&RealA{})
+		assert.Equal(t, "Cer greets from: B says: Real A", g.Instance().Cer.C())
+	}
 }
 
 type HierarchicalInitializable struct {

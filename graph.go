@@ -20,7 +20,7 @@ type graph struct {
 	// want to add your root scope.
 	scopes   []Scope
 	subGraph subGraph
-	v        []subGraph
+	v        []graph
 }
 
 // typeset is a set of types, i.e. either a type is in the set or not.
@@ -60,11 +60,12 @@ func (g *Graph[T]) Provide(v any) {
 	g.inject(v, false)
 	sg := buildGraph(v, reflect.TypeOf(v), g.scopes)
 	for i, provided := range g.v {
-		cv := make(canonicalValues)
-		sg.inject(provided.value().Interface(), false)
-		g.v[i], _ = provided.replace(sg.subGraph, cv, false)
+		sg.new_inject(provided.subGraph)
+		if provided.new_inject(sg.subGraph) {
+			g.v[i] = provided
+		}
 	}
-	g.v = append(g.v, sg.subGraph)
+	g.v = append(g.v, sg)
 }
 
 // Builds the dependency graph, and potentially initializes objects.
@@ -118,12 +119,22 @@ func (g *graph) replace(newValue reflect.Value, type_ reflect.Type,
 	return val
 }
 
+// func (g *graph) provide (sg subGraph)  {
+// 	g.new_inject(sg)
+// 	for i, provided := range g.v {
+// 		cv := make(canonicalValues)
+// 		sg.inject(provided.value().Interface(), false)
+// 		g.v[i], _ = provided.replace(sg.subGraph, cv, false)
+// 	}
+// 	g.v = append(g.v, sg.subGraph)
+// }
+
 func (g *graph) new_replace(newGraph subGraph) (reflect.Value, bool) {
 	cv := make(canonicalValues)
 
 	for intf := range newGraph.interfaces() {
 		for _, v := range g.v {
-			if newSG, ok := convertTo(v, intf); ok {
+			if newSG, ok := convertTo(v.subGraph, intf); ok {
 				newGraph, _ = newGraph.replace(newSG, cv, false)
 			}
 		}
@@ -175,16 +186,20 @@ func (g *Graph[T]) inject(instance any, requireKnown bool) {
 	g.instance = g.subGraph.value().Interface().(T)
 }
 
-func (g *graph) inject(instance any, requireKnown bool) {
-	t := reflect.TypeOf(instance)
-	sg := buildGraph(instance, t, g.scopes).subGraph
-	var modified bool
+func (g *graph) new_inject(sg subGraph) (modified bool) {
 	for i := range g.interfaces() {
 		if newSG, ok := convertTo(sg, i); ok {
 			_, ok := g.new_replace(newSG)
 			modified = modified || ok
 		}
 	}
+	return
+}
+
+func (g *graph) inject(instance any, requireKnown bool) {
+	t := reflect.TypeOf(instance)
+	sg := buildGraph(instance, t, g.scopes).subGraph
+	modified := g.new_inject(sg)
 	if requireKnown && !modified {
 		t := sg.type_()
 		panic(
