@@ -237,12 +237,11 @@ func (g *structFieldGraph) cacheTypes() {
 
 func (g structFieldGraph) replace(
 	objCopy reflect.Value,
-	t reflect.Type,
 	sg subGraph,
 	v canonicalValues,
 ) structFieldGraph {
 	var modified bool
-	if g.field.Type == t {
+	if g.field.Type == sg.type_() {
 		g.sub = sg
 		modified = true
 	} else {
@@ -286,7 +285,7 @@ func (g structGraph) replace(
 	g.fields = slices.Clone(g.fields)
 	g.v = g.copyStruct()
 	for _, i := range g.tps[t] {
-		g.fields[i] = g.fields[i].replace(g.v, t, sg, v)
+		g.fields[i] = g.fields[i].replace(g.v, sg, v)
 	}
 	if !embed {
 		if i, ok := g.v.Addr().Interface().(Initer); ok {
