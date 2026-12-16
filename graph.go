@@ -23,13 +23,14 @@ type graph struct {
 	v        []subGraph
 }
 
+// typeset is a set of types, i.e. either a type is in the set or not.
+type typeset map[reflect.Type]struct{}
+
 // The Graph is the result of analysing a real object graph.
 type Graph[T any] struct {
 	graph
 	instance T
 }
-
-type typeset map[reflect.Type]struct{}
 
 func (g *graph) interfaces() typeset {
 	return g.subGraph.interfaces()
