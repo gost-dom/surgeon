@@ -111,7 +111,7 @@ func (g *graph) replace(
 	newValue reflect.Value,
 	type_ reflect.Type,
 ) reflect.Value {
-	v := make(canonicalValues)
+	cv := make(canonicalValues)
 	newValueGraph := buildGraph(newValue.Interface(), type_, g.scopes)
 
 	for intf := range newValueGraph.interfaces() {
@@ -126,7 +126,7 @@ func (g *graph) replace(
 			}
 		}
 	}
-	sg, modified := g.subGraph.replace(newValueGraph.subGraph, v, false)
+	sg, modified := g.subGraph.replace(newValueGraph.subGraph, cv, false)
 	if !modified {
 		msg := fmt.Sprintf(
 			"surgeon: replacing type %s: no dependency in the graph",
