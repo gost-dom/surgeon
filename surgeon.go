@@ -13,6 +13,25 @@ import (
 // libraries.
 type Scope interface{ InScope(reflect.Type) bool }
 
+type graphScopes []Scope
+
+func (s graphScopes) inScope(t reflect.Type) bool {
+	scopes := []Scope(s)
+	if len(scopes) == 0 {
+		return true
+	}
+	if t.Kind() == reflect.Pointer {
+		// If the type is a pointer, check if the type pointed to is in scope.
+		t = t.Elem()
+	}
+	for _, s := range scopes {
+		if s.InScope(t) {
+			return true
+		}
+	}
+	return false
+}
+
 // PackagePrefixScope implements a [Scope] that selects all packages with a
 // specific prefix. The intended use case it to pass the module package name.
 type PackagePrefixScope string
@@ -25,20 +44,22 @@ func (s PackagePrefixScope) InScope(t reflect.Type) bool {
 // debug output.
 var DiagnosticsMode bool
 
-func buildGraphNoType(instance any, scopes []Scope) graph {
+func buildGraphNoType(instance any, scopes graphScopes) graph {
 	return buildGraph(instance, reflect.TypeOf(instance), scopes)
 }
 
-func buildGraphT[T any](instance any, scopes []Scope) graph {
+func buildGraphT[T any](instance any, scopes graphScopes) graph {
 	return buildGraph(instance, reflect.TypeFor[T](), scopes)
 }
 
-func buildGraph(instance any, t reflect.Type, scopes []Scope) graph {
-	graph := graph{scopes: scopes}
+func buildGraph(instance any, t reflect.Type, scopes graphScopes) graph {
 	cv := make(map[reflect.Type]graphValue)
-	subGraph := graph.buildTypeDependencies(t, reflect.ValueOf(instance), cv)
-	graph.subGraph = subGraph
-	return graph
+	ctor := subGraphCtor{scope: scopes, visitedTypes: nil}
+	subGraph := ctor.buildTypeDependencies(t, reflect.ValueOf(instance), cv, nil)
+	return graph{
+		scope:    scopes,
+		subGraph: subGraph,
+	}
 }
 
 // Analyses a configured object. The resulting [Graph] can be used to
@@ -56,7 +77,7 @@ func buildGraph(instance any, t reflect.Type, scopes []Scope) graph {
 //	surgeon.BuildGraph(server, PackagePrefixScope("example.com/package"))
 func BuildGraph[T any](instance T, scopes ...Scope) *Graph[T] {
 	result := &Graph[T]{
-		graph:    buildGraphT[T](instance, scopes),
+		graph:    buildGraphT[T](instance, graphScopes(scopes)),
 		instance: instance,
 	}
 
@@ -166,7 +187,7 @@ func Debug[T any](a *Graph[T]) string {
 // dependency tree. Panics if the replaced type isn't an interface.
 func Replace[V any, T any](a *Graph[T], instance V) *Graph[T] {
 	res := a.clone()
-	newValueGraph := buildGraphT[V](instance, a.scopes).subGraph
+	newValueGraph := buildGraphT[V](instance, a.scope).subGraph
 	_, modified := res.replace(newValueGraph)
 	if !modified {
 		msg := fmt.Sprintf(

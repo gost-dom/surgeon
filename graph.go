@@ -19,7 +19,7 @@ type typeset map[reflect.Type]struct{}
 type graph struct {
 	// scopes define which types should be analysed in the graph. Generally you
 	// want to add your root scope.
-	scopes   []Scope
+	scope    graphScopes
 	subGraph subGraph
 	provided []graph
 }
@@ -31,30 +31,7 @@ func (g *graph) interfaces() typeset {
 	return g.subGraph.interfaces()
 }
 
-func (g *graph) InScope(t reflect.Type) bool {
-	if len(g.scopes) == 0 {
-		return true
-	}
-	if t.Kind() == reflect.Pointer {
-		// If the type is a pointer, check if the type pointed to is in scope.
-		t = t.Elem()
-	}
-	for _, s := range g.scopes {
-		if s.InScope(t) {
-			return true
-		}
-	}
-	return false
-}
-
-func (g *graph) buildTypeDependencies(
-	t reflect.Type,
-	v reflect.Value,
-	cv map[reflect.Type]graphValue,
-) subGraph {
-	ctor := ctor{scope: g, visitedTypes: nil}
-	return ctor.buildTypeDependencies(t, v, cv, nil)
-}
+func (g graph) inScope(t reflect.Type) bool { return g.scope.inScope(t) }
 
 func (g *graph) fillDependencyWithProvided(newGraph subGraph) subGraph {
 	cv := make(canonicalValues)
@@ -103,7 +80,7 @@ func (g *graph) injectGraph(sg graph) (modified bool) {
 }
 
 func (g *graph) inject(instance any, requireKnown bool) {
-	sg := buildGraphNoType(instance, g.scopes)
+	sg := buildGraphNoType(instance, g.scope)
 	modified := g.injectGraph(sg)
 	if requireKnown && !modified {
 		t := sg.type_()
@@ -119,7 +96,7 @@ func (g *graph) inject(instance any, requireKnown bool) {
 }
 
 func (g *graph) provide(v any) {
-	sg := buildGraphNoType(v, g.scopes)
+	sg := buildGraphNoType(v, g.scope)
 	// g.inject(v, false)
 	g.injectGraph(sg)
 	for i, provided := range g.provided {
@@ -143,7 +120,7 @@ func (g *graph) inScopeFields(v reflect.Value) iter.Seq2[reflect.StructField, re
 			if !f.IsExported() {
 				continue
 			}
-			if !g.InScope(f.Type) {
+			if !g.inScope(f.Type) {
 				continue
 			}
 			if !yield(f, v.Field(i)) {

@@ -33,7 +33,7 @@ func (g *Graph[T]) Instance() T {
 func (g *Graph[T]) clone() *Graph[T] {
 	return &Graph[T]{
 		graph{
-			g.scopes,
+			g.scope,
 			g.subGraph,
 			slices.Clone(g.provided),
 		},
@@ -89,7 +89,7 @@ func (g *Graph[T]) Validate() error {
 
 func (g *Graph[T]) validate(v reflect.Value) []error {
 	t := v.Type()
-	if !g.InScope(t) {
+	if !g.inScope(t) {
 		return nil
 	}
 	switch t.Kind() {

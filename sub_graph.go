@@ -75,7 +75,7 @@ type interfaceGraph struct {
 	sub subGraph
 }
 
-func (c ctor) newInterfaceGraph(
+func (c subGraphCtor) newInterfaceGraph(
 	t reflect.Type,
 	cv map[reflect.Type]graphValue,
 	v reflect.Value,
@@ -182,9 +182,9 @@ func (g pointerGraph) replace(
 	return g, modified
 }
 
-type ctor struct {
+type subGraphCtor struct {
 	visitedTypes []reflect.Type
-	scope        Scope
+	scope        graphScopes
 }
 
 // Builds the dependency graph, and potentially initializes objects.
@@ -195,7 +195,7 @@ type ctor struct {
 // The result is all types that the value depends on directly or indirectly. The
 // same type can have multiple entries, if a value has multiple paths to that
 // dependency. A likely example would be a database connection pool.
-func (g ctor) buildTypeDependencies(
+func (g subGraphCtor) buildTypeDependencies(
 	t reflect.Type,
 	v reflect.Value,
 	cv map[reflect.Type]graphValue,
@@ -219,7 +219,7 @@ func (g ctor) buildTypeDependencies(
 	}
 }
 
-func (c ctor) newPointerGraph(
+func (c subGraphCtor) newPointerGraph(
 	t reflect.Type,
 	cv map[reflect.Type]graphValue,
 	v reflect.Value,
@@ -359,7 +359,7 @@ func (g structGraph) copyStruct() reflect.Value {
 	return v
 }
 
-func (c ctor) newStructGraph(
+func (c subGraphCtor) newStructGraph(
 	t reflect.Type,
 	cv map[reflect.Type]graphValue,
 	v reflect.Value,
@@ -378,7 +378,7 @@ func (c ctor) newStructGraph(
 	return res
 }
 
-func (g ctor) inScopeFields(v reflect.Value) iter.Seq2[reflect.StructField, reflect.Value] {
+func (g subGraphCtor) inScopeFields(v reflect.Value) iter.Seq2[reflect.StructField, reflect.Value] {
 	t := v.Type()
 	return func(yield func(reflect.StructField, reflect.Value) bool) {
 		for i := range t.NumField() {
@@ -396,6 +396,6 @@ func (g ctor) inScopeFields(v reflect.Value) iter.Seq2[reflect.StructField, refl
 	}
 }
 
-func (g ctor) inScope(t reflect.Type) bool {
-	return g.scope.InScope(t)
+func (g subGraphCtor) inScope(t reflect.Type) bool {
+	return g.scope.inScope(t)
 }
