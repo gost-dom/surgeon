@@ -25,12 +25,16 @@ func (s PackagePrefixScope) InScope(t reflect.Type) bool {
 // debug output.
 var DiagnosticsMode bool
 
+func buildGraphNoType(instance any, scopes []Scope) graph {
+	return buildGraph(instance, reflect.TypeOf(instance), scopes)
+}
+
+func buildGraphT[T any](instance any, scopes []Scope) graph {
+	return buildGraph(instance, reflect.TypeFor[T](), scopes)
+}
+
 func buildGraph(instance any, t reflect.Type, scopes []Scope) graph {
-	graph := graph{
-		scopes,
-		nil,
-		nil,
-	}
+	graph := graph{scopes: scopes}
 	cv := make(map[reflect.Type]graphValue)
 	subGraph := graph.buildTypeDependencies(t, reflect.ValueOf(instance), cv, nil)
 	graph.subGraph = subGraph
@@ -52,7 +56,7 @@ func buildGraph(instance any, t reflect.Type, scopes []Scope) graph {
 //	surgeon.BuildGraph(server, PackagePrefixScope("example.com/package"))
 func BuildGraph[T any](instance T, scopes ...Scope) *Graph[T] {
 	result := &Graph[T]{
-		graph:    buildGraph(instance, reflect.TypeFor[T](), scopes),
+		graph:    buildGraphT[T](instance, scopes),
 		instance: instance,
 	}
 
@@ -131,6 +135,10 @@ type debugInfo struct {
 // cloned instance.
 type Initer interface{ Init() }
 
+func printTypeT[T any]() string {
+	return printType(reflect.TypeFor[T]())
+}
+
 func printType(t reflect.Type) string {
 	if isPointer(t) {
 		return "*" + printType(t.Elem())
@@ -158,13 +166,12 @@ func Debug[T any](a *Graph[T]) string {
 // dependency tree. Panics if the replaced type isn't an interface.
 func Replace[V any, T any](a *Graph[T], instance V) *Graph[T] {
 	res := a.clone()
-	t := reflect.TypeFor[V]()
-	newValueGraph := buildGraph(instance, t, a.scopes).subGraph
+	newValueGraph := buildGraphT[V](instance, a.scopes).subGraph
 	val, modified := res.replace(newValueGraph)
 	if !modified {
 		msg := fmt.Sprintf(
 			"surgeon: replacing type %s: no dependency in the graph",
-			printType(t),
+			printTypeT[V](),
 		)
 		panic(msg)
 	}

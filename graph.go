@@ -127,8 +127,7 @@ func (g *graph) injectGraph(sg graph) (modified bool) {
 }
 
 func (g *graph) inject(instance any, requireKnown bool) {
-	t := reflect.TypeOf(instance)
-	sg := buildGraph(instance, t, g.scopes)
+	sg := buildGraphNoType(instance, g.scopes)
 	modified := g.injectGraph(sg)
 	if requireKnown && !modified {
 		t := sg.type_()

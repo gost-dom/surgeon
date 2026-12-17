@@ -12,13 +12,14 @@ type Graph[T any] struct {
 	instance T
 }
 
-// Provide provides a dependency that can be used by a later dependency. This
-// differs from Inject which requires the value to match a dependency in the
-// graph. Also, anything injected with Inject will only be injected into
-// existing objects in the graph, not future object.
+// Provide provides a value for a dependency in the graph. Provided values are
+// remembered, so the order in which dependencies are provided doesn't matter.
+// When a new value is provided, previously provided values are checked if they
+// fulfill a dependency of the new value prior to injecting the new value into
+// the graph.
 func (g *Graph[T]) Provide(v any) {
 	g.inject(v, false)
-	sg := buildGraph(v, reflect.TypeOf(v), g.scopes)
+	sg := buildGraphNoType(v, g.scopes)
 	for i, provided := range g.provided {
 		sg.injectGraph(provided)
 		if provided.injectGraph(sg) {
@@ -48,9 +49,10 @@ func (g *Graph[T]) clone() *Graph[T] {
 //
 // The intended use is building the object graph at application startup. When
 // replacing dependencies in testing, use Replace or ReplaceAll
+//
+// deprecated: Use Provide instead.
 func (g *Graph[T]) Inject(instance any) {
 	g.inject(instance, true)
-	g.instance = g.graph.instance().(T)
 }
 
 func (g *Graph[T]) inject(instance any, requireKnown bool) {
