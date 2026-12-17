@@ -189,12 +189,26 @@ func Debug[T any](a *Graph[T]) string {
 	return b.String()
 }
 
-// Create a new graph with a dependency replaced by a new implementation. Panics
-// if the root object in the graph doesn't include the replaced type in the
-// dependency tree. Panics if the replaced type isn't an interface.
-func Replace[V any, T any](a *Graph[T], instance V) *Graph[T] {
-	res := a.clone()
-	newValueGraph := buildGraphT[V](instance, a.scope).subGraph
+// Replace replaces a single dependency of type V in graph g. It returns a new
+// graph, leaving g unmodified.
+//
+// Replace is safe to use in tests, as each test gets their own copy of the
+// graph, facilitating isolation.
+//
+// Panics if V is not an interface type, or V is not a dependency in the
+// dependency graph. Only dependencies of type V are replaced even if the
+// provided instance implements more than one interface in the graph. To replace
+// all dependencies that the instance implementd, use [ReplaceAll]
+//
+// # Initialization of new dependencies
+//
+// All values in the graph with with direct or indirect dependency to a value of
+// type V will be initialized if they implement interface [Initer]. I.e., all
+// parents if the replaced dependency, but unmodified branches in the graph will
+// be left alone.
+func Replace[V any, T any](g *Graph[T], instance V) *Graph[T] {
+	res := g.clone()
+	newValueGraph := buildGraphT[V](instance, g.scope).subGraph
 	_, modified := res.replace(newValueGraph)
 	if !modified {
 		msg := fmt.Sprintf(
@@ -207,23 +221,50 @@ func Replace[V any, T any](a *Graph[T], instance V) *Graph[T] {
 	return res
 }
 
-func ReplaceAll[T any](a *Graph[T], instance any) (res *Graph[T]) {
-	res = a.clone()
+// RepalceAll works like [Replace] except that it replaces all interface
+// dependencies that the provided instance implements. Panics if the instance
+// does not implement any interface dependency in the the graph
+func ReplaceAll[T any](g *Graph[T], instance any) (res *Graph[T]) {
+	res = g.clone()
 	res.Inject(instance)
 	return res
 }
 
-func Provide[T any](a *Graph[T], instance any) *Graph[T] {
-	res := a.clone()
+// Provide provides a new dependency in graph. It calls [*Graph.Provide] on a
+// clone of the graph, leaving the original graph unmodified.
+func Provide[T any](g *Graph[T], instance any) *Graph[T] {
+	res := g.clone()
 	res.Provide(instance)
 	return res
 }
 
-type IncompleteGraphError struct {
-	str reflect.Type
-	f   reflect.StructField
+// UninitializedFieldError is the error representing a field of a specific type
+// has not been initialized while validating a graph.
+type UninitializedFieldError struct {
+	Type  reflect.Type
+	Field reflect.StructField
 }
 
-func (e IncompleteGraphError) Error() string {
-	return fmt.Sprintf("uninitialized field: %s - type: %s", e.f.Name, e.str.Name())
+func (e UninitializedFieldError) Error() string {
+	return fmt.Sprintf("uninitialized field: %s - type: %s", e.Field.Name, e.Type.Name())
 }
+
+var _ error = IncompleteGraphError(nil)
+
+// IncompleteGraphError is the error returned from [*Graph.Validate] when the
+// graph is imcomplete. The underlying type is []error to have flexibility in
+// refactoring without breaking compatibility. In reality; all values are of
+// type [UninitializedFieldError] as this is the only thing being validated
+// currently.
+type IncompleteGraphError []error
+
+func (e IncompleteGraphError) Error() string {
+	var sb strings.Builder
+	for _, err := range e.Unwrap() {
+		sb.WriteString(err.Error())
+		sb.WriteString("\n")
+	}
+	return sb.String()
+}
+
+func (e IncompleteGraphError) Unwrap() []error { return ([]error)(e) }

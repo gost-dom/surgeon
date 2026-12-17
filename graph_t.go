@@ -12,11 +12,11 @@ type Graph[T any] struct {
 	instance T
 }
 
-// Provide provides a value for a dependency in the graph. Provided values are
-// remembered, so the order in which dependencies are provided doesn't matter.
-// When a new value is provided, previously provided values are checked if they
-// fulfill a dependency of the new value prior to injecting the new value into
-// the graph.
+// Provide provides a value for a dependency in the graph.
+//
+// Provide is a mutating operation, intended to be used on the root dependency
+// graph during app startup. Tests should never call Provide, they should use
+// [Replace] or [ReplaceAll] to replace dependencies in a copy of the graph.
 func (g *Graph[T]) Provide(v any) {
 	g.graph.provide(v)
 	g.updateInstance()
@@ -41,13 +41,13 @@ func (g *Graph[T]) clone() *Graph[T] {
 	}
 }
 
-// Inject injects a dependency into an existing graph. This is a mutating
-// operation. Dependencies are replaced in the same was as ReplaceAll
+// Provide injects a dependency into an existing graph. This is a mutating
+// operation. Dependencies are replaced in the same way as ReplaceAll
 //
 // The intended use is building the object graph at application startup. When
 // replacing dependencies in testing, use Replace or ReplaceAll
 //
-// deprecated: Use Provide instead.
+// deprecated: Use Provide instead. Inject is
 func (g *Graph[T]) Inject(instance any) {
 	g.inject(instance, true)
 }
@@ -72,17 +72,11 @@ func (g *Graph[T]) ReplaceAll(instance any) *Graph[T] {
 // Validate checks that the graph is fully initialized.
 //
 // The intended use case is that the graph itself consists of objects that are
-// not modified during the lifetime of the application. For this reason, it's
-// assumed that values in the graph should not be nil. As such, any nil pointer
-// or interface will result in an invalid graph.
+// not modified during the lifetime of the application, so any uninitialized
+// value is assumed to be a useless dependency; and trated as an invalid graph.
 //
-// There is a reasonable use case for nil values, when part of the graph is used
-// in different executables, e.g., a web server and CLI for the same application
-// may reuse parts of the graph. This scenario has not been explored.
-//
-// Please submit an issue if you have this use case (the solution would be to
-// identify an interface where an object in the graph can tell if it's valid or
-// not, and non-vil values is reduced to the _default_ behaviour)
+// The assumption is not completely valid; there are use cases where nil values
+// are reasonable. These scenarios have not been fully explored.
 func (g *Graph[T]) Validate() error {
 	return errors.Join(g.validate(reflect.ValueOf(g.instance))...)
 }
@@ -108,9 +102,9 @@ func (g *Graph[T]) validate(v reflect.Value) []error {
 		switch f.Type.Kind() {
 		case reflect.Interface, reflect.Pointer:
 			if fv.IsZero() {
-				errs = append(errs, IncompleteGraphError{
-					str: t,
-					f:   f,
+				errs = append(errs, UninitializedFieldError{
+					Type:  t,
+					Field: f,
 				})
 			} else {
 				e := g.validate(fv.Elem())
@@ -120,7 +114,6 @@ func (g *Graph[T]) validate(v reflect.Value) []error {
 			e := g.validate(fv)
 			errs = append(errs, e...)
 		}
-
 	}
 	return errs
 }
