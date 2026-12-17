@@ -80,7 +80,7 @@ func (g *graph) injectGraph(sg graph) (modified bool) {
 }
 
 func (g *graph) inject(instance any, requireKnown bool) {
-	sg := buildGraphNoType(instance, g.scope)
+	sg := buildGraph(instance, g.scope)
 	modified := g.injectGraph(sg)
 	if requireKnown && !modified {
 		t := sg.type_()
@@ -96,7 +96,7 @@ func (g *graph) inject(instance any, requireKnown bool) {
 }
 
 func (g *graph) provide(v any) {
-	sg := buildGraphNoType(v, g.scope)
+	sg := buildGraph(v, g.scope)
 	// g.inject(v, false)
 	g.injectGraph(sg)
 	for i, provided := range g.provided {

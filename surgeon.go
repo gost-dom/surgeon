@@ -44,18 +44,25 @@ func (s PackagePrefixScope) InScope(t reflect.Type) bool {
 // debug output.
 var DiagnosticsMode bool
 
-func buildGraphNoType(instance any, scopes graphScopes) graph {
-	return buildGraph(instance, reflect.TypeOf(instance), scopes)
+// buildGraph builds a graphs for value v and type t being the values real type.
+// See also [buildGraphType]
+func buildGraph(v any, scopes graphScopes) graph {
+	return buildGraphType(v, reflect.TypeOf(v), scopes)
 }
 
-func buildGraphT[T any](instance any, scopes graphScopes) graph {
-	return buildGraph(instance, reflect.TypeFor[T](), scopes)
+// buildGraph creates a graph for value v of type T. See also [buildGraphType]
+func buildGraphT[T any](v any, scopes graphScopes) graph {
+	return buildGraphType(v, reflect.TypeFor[T](), scopes)
 }
 
-func buildGraph(instance any, t reflect.Type, scopes graphScopes) graph {
+// buildGraphType creates a graph for value v of type t. Type t must be a type that
+// the value is assignable to, e.g. an interface the value implements.
+//
+// If type t is v's real type, the graph's instance() value will be v itself.
+func buildGraphType(v any, t reflect.Type, scopes graphScopes) graph {
 	cv := make(map[reflect.Type]graphValue)
 	ctor := subGraphCtor{scope: scopes, visitedTypes: nil}
-	subGraph := ctor.buildTypeDependencies(t, reflect.ValueOf(instance), cv, nil)
+	subGraph := ctor.buildTypeDependencies(t, reflect.ValueOf(v), cv, nil)
 	return graph{
 		scope:    scopes,
 		subGraph: subGraph,

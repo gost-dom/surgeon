@@ -182,6 +182,15 @@ func (g pointerGraph) replace(
 	return g, modified
 }
 
+// subGraphCtor builds the subgraph for a value of a specific type. The type
+// need not be the value's actual type, but must be a type the value is
+// assignable to. For example, the type may be an interface that the value implements.
+//
+// Building the subgraph may initialize values in the graph. E.g. nil pointers
+// are instantiated to point to a new value. Once a value has been created for a
+// pointer, that is the canonical value for that pointer, and other pointers of
+// the same type will receive the same pointer value, i.e. they will point to
+// the same value.
 type subGraphCtor struct {
 	visitedTypes []reflect.Type
 	scope        graphScopes
