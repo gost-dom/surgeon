@@ -552,7 +552,7 @@ func TestReplacingDependencyOfSharedPointerKeepsPointersIdentical(t *testing.T) 
 }
 
 func TestAddingCanonicalImplementation(t *testing.T) {
-	{
+	t.Run("Provide before inject", func(t *testing.T) {
 		root := RootWithMultipleDepsToAer{}
 		g := surgeon.BuildGraph(&root)
 		g.Provide(&RealA{})
@@ -561,8 +561,9 @@ func TestAddingCanonicalImplementation(t *testing.T) {
 		a1 := instance.Aer.(*RealA)
 		a2 := instance.Ber.(RealB).Aer.(*RealA)
 		assert.Equal(t, a1, a2)
-	}
-	{
+	})
+
+	t.Run("Inject before Provide", func(t *testing.T) {
 		root := RootWithMultipleDepsToAer{}
 		g := surgeon.BuildGraph(&root)
 		g.Inject(RealB{})
@@ -571,37 +572,36 @@ func TestAddingCanonicalImplementation(t *testing.T) {
 		a1 := instance.Aer.(*RealA)
 		a2 := instance.Ber.(RealB).Aer.(*RealA)
 		assert.Equal(t, a1, a2)
-	}
+	})
 }
 
 func TestProvidedTypesAreInjectedToProvidedTypes(t *testing.T) {
-	{
-		root := RootWithThreeLevelsOfAbstraction{}
-		g := surgeon.BuildGraph(&root)
-		g.Provide(&RealA{})
-		g.Provide(&RealB{})
-		g.Provide(&CerWithBer{})
-		assert.Equal(t, "Cer greets from: B says: Real A", g.Instance().Cer.C())
+	// Provided order should not matter
+	cases := [][]any{
+		{&RealA{}, &RealB{}, CerWithBer{}},
+		{&RealA{}, CerWithBer{}, &RealB{}},
+		{&RealB{}, &RealA{}, CerWithBer{}},
+		{&RealB{}, CerWithBer{}, &RealA{}},
+		{CerWithBer{}, &RealA{}, &RealB{}},
+		{CerWithBer{}, &RealB{}, &RealA{}},
 	}
-	{
-		root := RootWithThreeLevelsOfAbstraction{}
-		g := surgeon.BuildGraph(&root)
-		g.Provide(&CerWithBer{})
-		g.Provide(&RealB{})
-		g.Provide(&RealA{})
-		assert.Equal(t, "Cer greets from: B says: Real A", g.Instance().Cer.C())
-	}
-	{
-		root := RootWithThreeLevelsOfAbstraction{}
-		g := surgeon.BuildGraph(&root)
-		g = surgeon.Provide(g, &RealB{})
-		g = surgeon.Provide(g, &RealA{})
-		g = surgeon.Provide(g, &CerWithBer{})
-		assert.Equal(t, "Cer greets from: B says: Real A", g.Instance().Cer.C())
+	for _, tc := range cases {
+		t.Run(fmt.Sprintf("Injected in order: %v", tc), func(t *testing.T) {
+			root := RootWithThreeLevelsOfAbstraction{}
+			g := surgeon.BuildGraph(&root)
+			for _, dep := range tc {
+				g = surgeon.Provide(g, dep)
+			}
+			assert.Equal(t, "Cer greets from: B says: Real A", g.Instance().Cer.C())
+
+		})
 	}
 }
 
 func TestProvidedTypesAreReplacedByFakes(t *testing.T) {
+	// An issue occurred in the first Provide implementation was the inability
+	// to later inject a test double for a provided value.
+
 	root := RootWithThreeLevelsOfAbstraction{}
 	g := surgeon.BuildGraph(&root)
 	g = surgeon.Provide(g, &CerWithBer{})

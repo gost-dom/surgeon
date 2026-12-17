@@ -37,7 +37,7 @@ type subGraph interface {
 }
 
 // dependentInterfaces iterates all interfaces a type depends on. The result is
-// all the types in it's graph except its own type.
+// all the types in its graph except its own type.
 func dependentInterfaces(sg subGraph) iter.Seq[reflect.Type] {
 	return func(yield func(reflect.Type) bool) {
 		for t := range sg.interfaces() {
