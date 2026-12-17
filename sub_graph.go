@@ -1,15 +1,26 @@
 package surgeon
 
 import (
+	"fmt"
 	"maps"
 	"reflect"
 	"slices"
+	"strings"
 )
 
 type canonicalValue struct {
 	subGraph subGraph
 }
 type canonicalValues map[reflect.Type]canonicalValue
+
+func (v canonicalValues) String() string {
+	var sb strings.Builder
+	sb.WriteString("Canonical values:\n")
+	for k, v := range v {
+		fmt.Fprintf(&sb, " - %v -> %v", k, v.subGraph.type_())
+	}
+	return sb.String()
+}
 
 var _ subGraph = structGraph{}
 var _ subGraph = pointerGraph{}

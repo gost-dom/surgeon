@@ -133,6 +133,9 @@ func (g *graph) new_replace(newGraph subGraph) (reflect.Value, bool) {
 	cv := make(canonicalValues)
 
 	for intf := range newGraph.interfaces() {
+		if intf == newGraph.type_() {
+			continue
+		}
 		for _, v := range g.v {
 			if newSG, ok := convertTo(v.subGraph, intf); ok {
 				newGraph, _ = newGraph.replace(newSG, cv, false)

@@ -601,6 +601,15 @@ func TestProvidedTypesAreInjectedToProvidedTypes(t *testing.T) {
 	}
 }
 
+func TestProvidedTypesAreReplacedByFakes(t *testing.T) {
+	root := RootWithThreeLevelsOfAbstraction{}
+	g := surgeon.BuildGraph(&root)
+	g = surgeon.Provide(g, &CerWithBer{})
+	g = surgeon.Provide(g, &RealB{})
+	g = surgeon.ReplaceAll(g, FakeB{})
+	assert.Equal(t, "Cer greets from: Fake B", g.Instance().Cer.C())
+}
+
 type HierarchicalInitializable struct {
 	Nested      *Initializable
 	Initialized bool
