@@ -22,6 +22,8 @@ type graph struct {
 	provided []graph
 }
 
+func (g graph) type_() reflect.Type { return g.subGraph.type_() }
+
 // typeset is a set of types, i.e. either a type is in the set or not.
 type typeset map[reflect.Type]struct{}
 
@@ -59,8 +61,8 @@ func (g *Graph[T]) Provide(v any) {
 	g.inject(v, false)
 	sg := buildGraph(v, reflect.TypeOf(v), g.scopes)
 	for i, provided := range g.provided {
-		sg.new_inject(provided.subGraph)
-		if provided.new_inject(sg.subGraph) {
+		sg.injectGraph(provided)
+		if provided.injectGraph(sg) {
 			g.provided[i] = provided
 		}
 	}
@@ -166,9 +168,9 @@ func (g *Graph[T]) inject(instance any, requireKnown bool) {
 	g.instance = g.subGraph.value().Interface().(T)
 }
 
-func (g *graph) new_inject(sg subGraph) (modified bool) {
+func (g *graph) injectGraph(sg graph) (modified bool) {
 	for i := range g.interfaces() {
-		if newSG, ok := convertTo(sg, i); ok {
+		if newSG, ok := convertTo(sg.subGraph, i); ok {
 			_, ok := g.replace(newSG)
 			modified = modified || ok
 		}
@@ -178,8 +180,8 @@ func (g *graph) new_inject(sg subGraph) (modified bool) {
 
 func (g *graph) inject(instance any, requireKnown bool) {
 	t := reflect.TypeOf(instance)
-	sg := buildGraph(instance, t, g.scopes).subGraph
-	modified := g.new_inject(sg)
+	sg := buildGraph(instance, t, g.scopes)
+	modified := g.injectGraph(sg)
 	if requireKnown && !modified {
 		t := sg.type_()
 		gt := g.subGraph.type_()
