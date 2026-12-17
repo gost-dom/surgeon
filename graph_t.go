@@ -18,15 +18,8 @@ type Graph[T any] struct {
 // fulfill a dependency of the new value prior to injecting the new value into
 // the graph.
 func (g *Graph[T]) Provide(v any) {
-	g.inject(v, false)
-	sg := buildGraphNoType(v, g.scopes)
-	for i, provided := range g.provided {
-		sg.injectGraph(provided)
-		if provided.injectGraph(sg) {
-			g.provided[i] = provided
-		}
-	}
-	g.provided = append(g.provided, sg)
+	g.graph.provide(v)
+	g.instance = g.graph.instance().(T)
 }
 
 func (g *Graph[T]) Instance() T {

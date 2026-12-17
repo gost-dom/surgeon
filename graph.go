@@ -13,6 +13,9 @@ type graphValue struct {
 	initialized bool
 }
 
+// typeset is a set of types, i.e. either a type is in the set or not.
+type typeset map[reflect.Type]struct{}
+
 type graph struct {
 	// scopes define which types should be analysed in the graph. Generally you
 	// want to add your root scope.
@@ -23,9 +26,6 @@ type graph struct {
 
 func (g graph) type_() reflect.Type { return g.subGraph.type_() }
 func (g graph) instance() any       { return g.subGraph.value().Interface() }
-
-// typeset is a set of types, i.e. either a type is in the set or not.
-type typeset map[reflect.Type]struct{}
 
 func (g *graph) interfaces() typeset {
 	return g.subGraph.interfaces()
@@ -116,6 +116,19 @@ func (g *graph) inject(instance any, requireKnown bool) {
 			),
 		)
 	}
+}
+
+func (g *graph) provide(v any) {
+	sg := buildGraphNoType(v, g.scopes)
+	// g.inject(v, false)
+	g.injectGraph(sg)
+	for i, provided := range g.provided {
+		sg.injectGraph(provided)
+		if provided.injectGraph(sg) {
+			g.provided[i] = provided
+		}
+	}
+	g.provided = append(g.provided, sg)
 }
 
 // inScopeFields return an iterator to visit all struct fields that are
