@@ -167,7 +167,7 @@ func Debug[T any](a *Graph[T]) string {
 func Replace[V any, T any](a *Graph[T], instance V) *Graph[T] {
 	res := a.clone()
 	newValueGraph := buildGraphT[V](instance, a.scopes).subGraph
-	val, modified := res.replace(newValueGraph)
+	_, modified := res.replace(newValueGraph)
 	if !modified {
 		msg := fmt.Sprintf(
 			"surgeon: replacing type %s: no dependency in the graph",
@@ -175,7 +175,7 @@ func Replace[V any, T any](a *Graph[T], instance V) *Graph[T] {
 		)
 		panic(msg)
 	}
-	res.instance = val.Interface().(T)
+	res.updateInstance()
 	return res
 }
 

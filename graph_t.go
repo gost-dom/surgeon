@@ -19,6 +19,10 @@ type Graph[T any] struct {
 // the graph.
 func (g *Graph[T]) Provide(v any) {
 	g.graph.provide(v)
+	g.updateInstance()
+}
+
+func (g *Graph[T]) updateInstance() {
 	g.instance = g.graph.instance().(T)
 }
 
@@ -50,7 +54,7 @@ func (g *Graph[T]) Inject(instance any) {
 
 func (g *Graph[T]) inject(instance any, requireKnown bool) {
 	g.graph.inject(instance, requireKnown)
-	g.instance = g.graph.instance().(T)
+	g.updateInstance()
 }
 
 // Replace replaces a single dependency of the graph, and returns a partial
