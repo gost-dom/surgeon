@@ -85,7 +85,7 @@ func (c ctor) newInterfaceGraph(
 	res := interfaceGraph{t: t, v: v}
 	if !v.IsZero() {
 		e := v.Elem()
-		res.sub = c.g.buildTypeDependencies(e.Type(), e, cv, c.visitedTypes)
+		res.sub = c.buildTypeDependencies(e.Type(), e, cv, c.visitedTypes)
 	}
 	return res
 }
@@ -185,8 +185,40 @@ func (g pointerGraph) replace(
 }
 
 type ctor struct {
-	g            *graph
 	visitedTypes []reflect.Type
+	scope        Scope
+}
+
+// Builds the dependency graph, and potentially initializes objects.
+// - v is object being iterated for the dependency graph
+// - initValue is the value that should be initialized (if enabled).
+// - visitedTypes is for troubleshooting the code only.
+//
+// The result is all types that the value depends on directly or indirectly. The
+// same type can have multiple entries, if a value has multiple paths to that
+// dependency. A likely example would be a database connection pool.
+func (g ctor) buildTypeDependencies(
+	t reflect.Type,
+	v reflect.Value,
+	cv map[reflect.Type]graphValue,
+	visitedTypes []reflect.Type,
+) subGraph {
+	assertNoCyclicDeps(t, visitedTypes)
+	g.visitedTypes = append(visitedTypes, t)
+
+	switch t.Kind() {
+	case reflect.Interface:
+		if t != v.Type() {
+			v = v.Convert(t)
+		}
+		return g.newInterfaceGraph(t, cv, v)
+	case reflect.Pointer:
+		return g.newPointerGraph(t, cv, v)
+	case reflect.Struct:
+		return g.newStructGraph(t, cv, v)
+	default:
+		return simpleGraph{t, v}
+	}
 }
 
 func (c ctor) newPointerGraph(
@@ -205,7 +237,7 @@ func (c ctor) newPointerGraph(
 		}
 	}
 	e := v.Elem()
-	res.sub = c.g.buildTypeDependencies(e.Type(), e, cv, c.visitedTypes)
+	res.sub = c.buildTypeDependencies(e.Type(), e, cv, c.visitedTypes)
 	if isZero {
 		if init, ok := v.Interface().(Initer); ok && !cv[t].initialized {
 			init.Init()
@@ -335,8 +367,8 @@ func (c ctor) newStructGraph(
 	v reflect.Value,
 ) subGraph {
 	res := structGraph{t: t, v: v}
-	for f, fieldValue := range c.g.inScopeFields(v) {
-		subGraph := c.g.buildTypeDependencies(
+	for f, fieldValue := range c.inScopeFields(v) {
+		subGraph := c.buildTypeDependencies(
 			fieldValue.Type(), fieldValue, cv,
 			c.visitedTypes,
 		)
@@ -346,4 +378,26 @@ func (c ctor) newStructGraph(
 	}
 	res.cacheTypes()
 	return res
+}
+
+func (g ctor) inScopeFields(v reflect.Value) iter.Seq2[reflect.StructField, reflect.Value] {
+	t := v.Type()
+	return func(yield func(reflect.StructField, reflect.Value) bool) {
+		for i := range t.NumField() {
+			f := t.Field(i)
+			if !f.IsExported() {
+				continue
+			}
+			if !g.inScope(f.Type) {
+				continue
+			}
+			if !yield(f, v.Field(i)) {
+				return
+			}
+		}
+	}
+}
+
+func (g ctor) inScope(t reflect.Type) bool {
+	return g.scope.InScope(t)
 }

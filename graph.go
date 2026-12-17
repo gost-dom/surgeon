@@ -31,7 +31,7 @@ func (g *graph) interfaces() typeset {
 	return g.subGraph.interfaces()
 }
 
-func (g *graph) inScope(t reflect.Type) bool {
+func (g *graph) InScope(t reflect.Type) bool {
 	if len(g.scopes) == 0 {
 		return true
 	}
@@ -47,37 +47,13 @@ func (g *graph) inScope(t reflect.Type) bool {
 	return false
 }
 
-// Builds the dependency graph, and potentially initializes objects.
-// - v is object being iterated for the dependency graph
-// - initValue is the value that should be initialized (if enabled).
-// - visitedTypes is for troubleshooting the code only.
-//
-// The result is all types that the value depends on directly or indirectly. The
-// same type can have multiple entries, if a value has multiple paths to that
-// dependency. A likely example would be a database connection pool.
 func (g *graph) buildTypeDependencies(
 	t reflect.Type,
 	v reflect.Value,
 	cv map[reflect.Type]graphValue,
-	visitedTypes []reflect.Type,
 ) subGraph {
-	assertNoCyclicDeps(t, visitedTypes)
-	visitedTypes = append(visitedTypes, t)
-	ctor := ctor{g: g, visitedTypes: visitedTypes}
-
-	switch t.Kind() {
-	case reflect.Interface:
-		if t != v.Type() {
-			v = v.Convert(t)
-		}
-		return ctor.newInterfaceGraph(t, cv, v)
-	case reflect.Pointer:
-		return ctor.newPointerGraph(t, cv, v)
-	case reflect.Struct:
-		return ctor.newStructGraph(t, cv, v)
-	default:
-		return simpleGraph{t, v}
-	}
+	ctor := ctor{scope: g, visitedTypes: nil}
+	return ctor.buildTypeDependencies(t, v, cv, nil)
 }
 
 func (g *graph) fillDependencyWithProvided(newGraph subGraph) subGraph {
@@ -154,7 +130,7 @@ func (g *graph) inScopeFields(v reflect.Value) iter.Seq2[reflect.StructField, re
 			if !f.IsExported() {
 				continue
 			}
-			if !g.inScope(f.Type) {
+			if !g.InScope(f.Type) {
 				continue
 			}
 			if !yield(f, v.Field(i)) {

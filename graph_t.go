@@ -92,7 +92,7 @@ func (g *Graph[T]) Validate() error {
 
 func (g *Graph[T]) validate(v reflect.Value) []error {
 	t := v.Type()
-	if !g.inScope(t) {
+	if !g.InScope(t) {
 		return nil
 	}
 	switch t.Kind() {
