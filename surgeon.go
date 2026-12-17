@@ -27,7 +27,6 @@ var DiagnosticsMode bool
 
 func buildGraph(instance any, t reflect.Type, scopes []Scope) graph {
 	graph := graph{
-		t,
 		scopes,
 		nil,
 		nil,
@@ -159,7 +158,16 @@ func Debug[T any](a *Graph[T]) string {
 // dependency tree. Panics if the replaced type isn't an interface.
 func Replace[V any, T any](a *Graph[T], instance V) *Graph[T] {
 	res := a.clone()
-	val := res.replace(reflect.ValueOf(instance), reflect.TypeFor[V]())
+	t := reflect.TypeFor[V]()
+	newValueGraph := buildGraph(instance, t, a.scopes).subGraph
+	val, modified := res.replace(newValueGraph)
+	if !modified {
+		msg := fmt.Sprintf(
+			"surgeon: replacing type %s: no dependency in the graph",
+			printType(t),
+		)
+		panic(msg)
+	}
 	res.instance = val.Interface().(T)
 	return res
 }

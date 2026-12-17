@@ -15,12 +15,11 @@ type graphValue struct {
 }
 
 type graph struct {
-	t reflect.Type
 	// scopes define which types should be analysed in the graph. Generally you
 	// want to add your root scope.
 	scopes   []Scope
 	subGraph subGraph
-	v        []graph
+	provided []graph
 }
 
 // typeset is a set of types, i.e. either a type is in the set or not.
@@ -59,13 +58,13 @@ func (g *graph) inScope(t reflect.Type) bool {
 func (g *Graph[T]) Provide(v any) {
 	g.inject(v, false)
 	sg := buildGraph(v, reflect.TypeOf(v), g.scopes)
-	for i, provided := range g.v {
+	for i, provided := range g.provided {
 		sg.new_inject(provided.subGraph)
 		if provided.new_inject(sg.subGraph) {
-			g.v[i] = provided
+			g.provided[i] = provided
 		}
 	}
-	g.v = append(g.v, sg)
+	g.provided = append(g.provided, sg)
 }
 
 // Builds the dependency graph, and potentially initializes objects.
@@ -105,43 +104,22 @@ func (g *Graph[T]) Instance() T {
 	return g.instance
 }
 
-func (g *graph) replace(newValue reflect.Value, type_ reflect.Type,
-) reflect.Value {
-	newValueGraph := buildGraph(newValue.Interface(), type_, g.scopes)
-	val, modified := g.new_replace(newValueGraph.subGraph)
-	if !modified {
-		msg := fmt.Sprintf(
-			"surgeon: replacing type %s: no dependency in the graph",
-			printType(type_),
-		)
-		panic(msg)
-	}
-	return val
-}
-
-// func (g *graph) provide (sg subGraph)  {
-// 	g.new_inject(sg)
-// 	for i, provided := range g.v {
-// 		cv := make(canonicalValues)
-// 		sg.inject(provided.value().Interface(), false)
-// 		g.v[i], _ = provided.replace(sg.subGraph, cv, false)
-// 	}
-// 	g.v = append(g.v, sg.subGraph)
-// }
-
-func (g *graph) new_replace(newGraph subGraph) (reflect.Value, bool) {
+func (g *graph) fillDependencyWithProvided(newGraph subGraph) subGraph {
 	cv := make(canonicalValues)
 
-	for intf := range newGraph.interfaces() {
-		if intf == newGraph.type_() {
-			continue
-		}
-		for _, v := range g.v {
+	for intf := range dependentInterfaces(newGraph) {
+		for _, v := range g.provided {
 			if newSG, ok := convertTo(v.subGraph, intf); ok {
 				newGraph, _ = newGraph.replace(newSG, cv, false)
 			}
 		}
 	}
+	return newGraph
+}
+
+func (g *graph) replace(newGraph subGraph) (reflect.Value, bool) {
+	cv := make(canonicalValues)
+	newGraph = g.fillDependencyWithProvided(newGraph)
 	sg, modified := g.subGraph.replace(newGraph, cv, false)
 	g.subGraph = sg
 	return sg.value(), modified
@@ -165,10 +143,9 @@ func convertTo(sg subGraph, t reflect.Type) (subGraph, bool) {
 func (g *Graph[T]) clone() *Graph[T] {
 	return &Graph[T]{
 		graph{
-			reflect.TypeFor[T](),
 			g.scopes,
 			g.subGraph,
-			slices.Clone(g.v),
+			slices.Clone(g.provided),
 		},
 		g.instance,
 	}
@@ -192,7 +169,7 @@ func (g *Graph[T]) inject(instance any, requireKnown bool) {
 func (g *graph) new_inject(sg subGraph) (modified bool) {
 	for i := range g.interfaces() {
 		if newSG, ok := convertTo(sg, i); ok {
-			_, ok := g.new_replace(newSG)
+			_, ok := g.replace(newSG)
 			modified = modified || ok
 		}
 	}
@@ -205,11 +182,12 @@ func (g *graph) inject(instance any, requireKnown bool) {
 	modified := g.new_inject(sg)
 	if requireKnown && !modified {
 		t := sg.type_()
+		gt := g.subGraph.type_()
 		panic(
 			fmt.Sprintf(
 				"surgeon: Graph.Inject: Instance of type %s does not implement an interface in the dependency graph of %s (has this already been replaced in this graph?)",
 				printType(t),
-				printType(g.t),
+				printType(gt),
 			),
 		)
 	}

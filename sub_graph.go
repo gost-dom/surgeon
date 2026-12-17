@@ -2,6 +2,7 @@ package surgeon
 
 import (
 	"fmt"
+	"iter"
 	"maps"
 	"reflect"
 	"slices"
@@ -33,6 +34,19 @@ type subGraph interface {
 	replace(g subGraph, v canonicalValues, embed bool) (subGraph, bool)
 	value() reflect.Value
 	interfaces() typeset
+}
+
+// dependentInterfaces iterates all interfaces a type depends on. The result is all the types in it's graph except its own type.
+func dependentInterfaces(sg subGraph) iter.Seq[reflect.Type] {
+	return func(yield func(reflect.Type) bool) {
+		for t := range sg.interfaces() {
+			if t != sg.type_() {
+				if !yield(t) {
+					return
+				}
+			}
+		}
+	}
 }
 
 // simpleGraph represents the graph of values that are are not subject to
