@@ -22,6 +22,7 @@ type graph struct {
 }
 
 func (g graph) type_() reflect.Type { return g.subGraph.type_() }
+func (g graph) instance() any       { return g.subGraph.value().Interface() }
 
 // typeset is a set of types, i.e. either a type is in the set or not.
 type typeset map[reflect.Type]struct{}

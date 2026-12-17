@@ -50,12 +50,12 @@ func (g *Graph[T]) clone() *Graph[T] {
 // replacing dependencies in testing, use Replace or ReplaceAll
 func (g *Graph[T]) Inject(instance any) {
 	g.inject(instance, true)
-	g.instance = g.subGraph.value().Interface().(T)
+	g.instance = g.graph.instance().(T)
 }
 
 func (g *Graph[T]) inject(instance any, requireKnown bool) {
 	g.graph.inject(instance, requireKnown)
-	g.instance = g.subGraph.value().Interface().(T)
+	g.instance = g.graph.instance().(T)
 }
 
 // Replace replaces a single dependency of the graph, and returns a partial
