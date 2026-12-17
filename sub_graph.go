@@ -9,16 +9,14 @@ import (
 	"strings"
 )
 
-type canonicalValue struct {
-	subGraph subGraph
-}
+type canonicalValue = subGraph
 type canonicalValues map[reflect.Type]canonicalValue
 
 func (v canonicalValues) String() string {
 	var sb strings.Builder
 	sb.WriteString("Canonical values:\n")
 	for k, v := range v {
-		fmt.Fprintf(&sb, " - %v -> %v", k, v.subGraph.type_())
+		fmt.Fprintf(&sb, " - %v -> %v", k, v.type_())
 	}
 	return sb.String()
 }
@@ -110,7 +108,7 @@ func (g interfaceGraph) replace(
 	if value, ok := v[g.t]; ok {
 		// Case 1: This type has been replaced already. Use same value and
 		// return that this subgraph was modified
-		g = value.subGraph.(interfaceGraph)
+		g = value.(interfaceGraph)
 		return g, true
 	}
 	if g.t == sg.type_() {
@@ -127,7 +125,7 @@ func (g interfaceGraph) replace(
 	if modified {
 		g.sub = replaced
 		g.v = g.sub.value().Convert(g.t)
-		v[g.t] = canonicalValue{g}
+		v[g.t] = g
 	}
 	return g, modified
 }
@@ -167,19 +165,19 @@ func (g pointerGraph) replace(
 	embed bool,
 ) (subGraph, bool) {
 	if value, ok := v[g.t]; ok {
-		g = value.subGraph.(pointerGraph)
+		g = value.(pointerGraph)
 		return g, true
 	}
 	if g.t == sg.type_() {
 		g.v = sg.value()
 		g.sub = sg
-		v[g.t] = canonicalValue{g}
+		v[g.t] = g
 		return g, true
 	}
 	var modified bool
 	g.sub, modified = g.sub.replace(sg, v, embed)
 	g.v = reflect.New(g.t.Elem())
-	v[g.t] = canonicalValue{g}
+	v[g.t] = g
 	reflect.Indirect(g.v).Set(g.sub.value())
 	return g, modified
 }
@@ -329,7 +327,7 @@ func (g structGraph) replace(
 	embed bool,
 ) (subGraph, bool) {
 	if value, ok := v[g.t]; ok {
-		g = value.subGraph.(structGraph)
+		g = value.(structGraph)
 		return g, true
 	}
 	// Find indexes of the struct fields that have a dependency to the type we
@@ -351,7 +349,7 @@ func (g structGraph) replace(
 		}
 	}
 	g.cacheTypes()
-	v[g.t] = canonicalValue{g}
+	v[g.t] = g
 	return g, true
 }
 
